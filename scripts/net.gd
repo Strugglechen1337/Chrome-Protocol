@@ -361,6 +361,33 @@ func start_match() -> void:
 	_begin.rpc(last_cfg)
 
 
+## Solo-Schießstand direkt aus der Waffenschmiede oder den Einstellungen (alle 9 Waffen, 4 friedliche Ziel-Bots).
+func start_range(start_weapon := 3, arena_i := 0) -> void:
+	var mine := _entry(0, my_id(), _clean(me))
+	mine["start_weapon"] = clampi(start_weapon, 0, Data.WEAPONS.size() - 1)
+	var roster: Array[Dictionary] = [mine]
+	for i in 4:
+		roster.append({
+			"fid": i + 1,
+			"peer": 0,
+			"skin": (me.skin + i + 1) % Data.SKINS.size(),
+			"name": "ZIEL-%02d" % (i + 1),
+			"guns": {},
+			"dummy": true,
+		})
+	in_match = true
+	var cfg := {
+		"arena": clampi(arena_i, 0, Data.ARENAS.size() - 1),
+		"mode": "range",
+		"diff": 0,
+		"minutes": 99,
+		"kill_limit": 999,
+		"seed": 42,
+		"roster": roster,
+	}
+	_begin(cfg)
+
+
 @rpc("authority", "call_local", "reliable")
 func _begin(cfg: Dictionary) -> void:
 	in_match = true

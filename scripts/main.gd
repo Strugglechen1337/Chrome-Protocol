@@ -37,6 +37,8 @@ var forge: Forge
 var forge_pick := 3
 var editor: StickerEditor
 var view := ""  # "" Figur dreht sich, "gun" Waffe, "canvas" Figur zum Bekleben
+var range_return := ""  # Wohin der Schießstand zurückführt ("forge" / "options")
+static var target_fps := 60  # 60 / 90 / 120 FPS (für AYN Thor 120-Hz-Display)
 
 
 func _ready() -> void:
@@ -121,11 +123,20 @@ func _load() -> void:
 		Sfx.volume = float(c.get_value("audio", "sfx", 0.8))
 		Sfx.music = float(c.get_value("audio", "music", 0.45))
 		Controls.vibration = bool(c.get_value("input", "vibration", true))
-		Controls.deadzone = clampf(float(c.get_value("input", "deadzone", 0.16)), 0.05, 0.35)
+		Controls.deadzone = clampf(float(c.get_value("input", "deadzone", 0.14)), 0.05, 0.35)
 		Controls.mouse_sens = clampf(float(c.get_value("input", "mouse_sens", 1.0)), 0.3, 2.5)
 		Controls.pad_sens = clampf(float(c.get_value("input", "pad_sens", 1.0)), 0.3, 2.5)
 		Controls.invert_y = bool(c.get_value("input", "invert_y", false))
-		Controls.aim_assist = bool(c.get_value("input", "aim_assist", true))
+		if c.has_section_key("input", "aim_assist_level"):
+			Controls.aim_assist_level = clampi(int(c.get_value("input", "aim_assist_level", 1)), 0, 2)
+		else:
+			Controls.aim_assist_level = 1 if bool(c.get_value("input", "aim_assist", true)) else 0
+		Controls.gyro_ads = bool(c.get_value("input", "gyro_ads", false))
+		Controls.gyro_sens = clampf(float(c.get_value("input", "gyro_sens", 1.0)), 0.3, 2.5)
+		Hud.radar_enabled = bool(c.get_value("hud", "radar", true))
+		target_fps = int(c.get_value("gfx", "fps", 60))
+		if not target_fps in [60, 90, 120]:
+			target_fps = 60
 		Arena.quality = clampi(int(c.get_value("gfx", "quality", Arena.quality)), 0, 2)
 		if c.get_value("gfx", "fullscreen", false) and not OS.has_feature("mobile"):
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -157,7 +168,11 @@ func _save() -> void:
 	c.set_value("input", "mouse_sens", Controls.mouse_sens)
 	c.set_value("input", "pad_sens", Controls.pad_sens)
 	c.set_value("input", "invert_y", Controls.invert_y)
-	c.set_value("input", "aim_assist", Controls.aim_assist)
+	c.set_value("input", "aim_assist_level", Controls.aim_assist_level)
+	c.set_value("input", "gyro_ads", Controls.gyro_ads)
+	c.set_value("input", "gyro_sens", Controls.gyro_sens)
+	c.set_value("hud", "radar", Hud.radar_enabled)
+	c.set_value("gfx", "fps", target_fps)
 	c.set_value("gfx", "quality", Arena.quality)
 	c.set_value("gfx", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	c.save(CFG)
@@ -172,7 +187,9 @@ func _graphics() -> void:
 	if phone:
 		sharp = clampf([540.0, 720.0, 1080.0][q] / maxf(1.0, minf(DisplayServer.screen_get_size().x, DisplayServer.screen_get_size().y)), 0.35, 1.0)
 		v.scaling_3d_scale = sharp
-		Engine.max_fps = 60
+		Engine.max_fps = target_fps
+	else:
+		Engine.max_fps = 0
 	slow_t = 0.0
 	calm_t = 0.0
 	v.msaa_3d = Viewport.MSAA_2X if q == 2 else Viewport.MSAA_DISABLED
@@ -230,8 +247,8 @@ func _process(dt: float) -> void:
 func _adapt_fps(dt: float) -> void:
 	var v := get_viewport()
 	var fps := Engine.get_frames_per_second()
-	slow_t = slow_t + dt if fps < 54 else maxf(0.0, slow_t - dt)
-	calm_t = calm_t + dt if fps >= 59 else 0.0
+	slow_t = slow_t + dt if fps < target_fps - 6 else maxf(0.0, slow_t - dt)
+	calm_t = calm_t + dt if fps >= target_fps - 1 else 0.0
 	if slow_t > 0.9 and v.scaling_3d_scale > sharp * 0.58:
 		slow_t = 0.0
 		settle = minf(settle * 2.0, 120.0)
@@ -860,7 +877,13 @@ func _options() -> void:
 		Arena.quality = i
 		_graphics()
 		_save())
-	if not OS.has_feature("mobile"):
+	if OS.has_feature("mobile"):
+		var fps_vals := [60, 90, 120]
+		_option(box, "Bildrate (Thor)", ["60 FPS", "90 FPS", "120 FPS"], maxi(0, fps_vals.find(target_fps)), func(i: int) -> void:
+			target_fps = fps_vals[i]
+			_graphics()
+			_save())
+	else:
 		var fs := CheckButton.new()
 		fs.text = "Vollbild (F11)"
 		fs.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -868,6 +891,10 @@ func _options() -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
 			_save())
 		box.add_child(fs)
+
+	_option(box, "Zielhilfe (Pad)", ["Aus", "Diskret (Empf.)", "Standard"], Controls.aim_assist_level, func(i: int) -> void:
+		Controls.aim_assist_level = i
+		_save())
 
 	_slider(box, "Maus-Empfindl.", 0.3, 2.5, Controls.mouse_sens, func(v: float) -> void:
 		Controls.mouse_sens = v
@@ -886,13 +913,25 @@ func _options() -> void:
 		Sfx.music = v
 		_save())
 
-	var aa := CheckButton.new()
-	aa.text = "Controller Zielhilfe (AYN Thor / Gamepad)"
-	aa.button_pressed = Controls.aim_assist
-	aa.toggled.connect(func(on: bool) -> void:
-		Controls.aim_assist = on
+	if OS.has_feature("mobile"):
+		var gy := CheckButton.new()
+		gy.text = "Gyro-Feinzielen beim Zielen (LT / AYN Thor)"
+		gy.button_pressed = Controls.gyro_ads
+		gy.toggled.connect(func(on: bool) -> void:
+			Controls.gyro_ads = on
+			_save())
+		box.add_child(gy)
+		_slider(box, "Gyro-Empfindl.", 0.3, 2.5, Controls.gyro_sens, func(v: float) -> void:
+			Controls.gyro_sens = v
+			_save())
+
+	var rad := CheckButton.new()
+	rad.text = "Cyber-Radar (Schuss-Pings & Pickups)"
+	rad.button_pressed = Hud.radar_enabled
+	rad.toggled.connect(func(on: bool) -> void:
+		Hud.radar_enabled = on
 		_save())
-	box.add_child(aa)
+	box.add_child(rad)
 
 	var vib := CheckButton.new()
 	vib.text = "Controller-Rumble / Vibration"
@@ -910,9 +949,11 @@ func _options() -> void:
 		_save())
 	box.add_child(inv)
 
+	var range_btn := Ui.button("Schießstand (Steuerung testen)", func() -> void: start_range(forge_pick, "options"), 0, true)
+	box.add_child(range_btn)
 	var upd := Ui.button("Nach Updates suchen (GitHub)", func() -> void:
 		if updater:
-			updater.check(true), 0, true)
+			updater.check(true))
 	box.add_child(upd)
 	var b_back := Ui.button("Zurück", _home)
 	box.add_child(b_back)
@@ -958,6 +999,11 @@ func _begin(cfg: Dictionary) -> void:
 	game.start(cfg)
 
 
+func start_range(weapon_i := 3, back_to := "forge") -> void:
+	range_return = back_to
+	Net.start_range(weapon_i, 0)
+
+
 func _pause() -> void:
 	if not game.active:
 		return
@@ -993,19 +1039,30 @@ func _pause() -> void:
 		box.add_child(Ui.button("Chat öffnen", func() -> void:
 			_pause()
 			_talk()))
-	box.add_child(Ui.button("Match verlassen", func() -> void:
+	var leave_txt := "Zurück zur Schmiede" if (game.mode == "range" and range_return == "forge") else ("Schießstand verlassen" if game.mode == "range" else "Match verlassen")
+	box.add_child(Ui.button(leave_txt, func() -> void:
 		if is_instance_valid(popup):
 			popup.queue_free()
 			popup = null
-		# Vorzeitig raus: Kills zählen, Sieg und Teilnahme nicht
-		if game.me():
+		var was_range: bool = game.mode == "range"
+		# Vorzeitig raus: Kills zählen (außer im Schießstand), Sieg und Teilnahme nicht
+		if not was_range and game.me():
 			Profile.xp += Profile.total(Profile.reward(game.me().kills, game.me().heads, false, false))
 			_store()
 		game.leave_match()
 		hud.hide()
 		controls.hide()
 		Net.in_match = false
-		if Net.online:
+		if was_range:
+			var dst := range_return
+			range_return = ""
+			if dst == "forge":
+				_forge()
+			elif dst == "options":
+				_options()
+			else:
+				hub()
+		elif Net.online:
 			_lobby()
 		else:
 			_home()))

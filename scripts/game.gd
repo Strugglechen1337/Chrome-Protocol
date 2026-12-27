@@ -8,6 +8,7 @@ signal banner_event(title: String, subtitle: String, color: Color)
 signal aborted
 signal hit_event(info: Dictionary)  # eigener Treffer: {victim, name, dmg, head, shield, broken, died, pos}
 signal hurt_event(amount: float, from: Vector3)
+signal radar_ping(fid: int, pos: Vector3)
 
 const HEAD := 1
 const SHIELD := 2
@@ -38,6 +39,9 @@ var fx: Fx
 var _sync_t := 0.0
 var _streak := 0
 var _over := false
+var _was_ads := false
+var _ads_snap_t := 0.0
+var _aim_friction := 1.0
 
 
 func _ready() -> void:
@@ -168,39 +172,55 @@ func ranked_fighters() -> Array[Fighter]:
 	return list
 
 
+func _process(dt: float) -> void:
+	if not active or _over or (paused and not Net.online):
+		return
+	if is_instance_valid(local_fighter):
+		if controls and not paused and local_fighter.alive:
+			# Ziel-Verlangsamung (Friction) vor dem Lesen des rechten Sticks berechnen
+			var target: Fighter = _find_aim_target(local_fighter) if Controls.aim_assist_level > 0 and controls.device == "pad" else null
+			_aim_friction = _compute_aim_friction(local_fighter, target)
+			var look := controls.read_look(dt, local_fighter.look_scale(), _aim_friction, local_fighter.ads)
+			local_fighter.yaw = wrapf(local_fighter.yaw + look.x, -PI, PI)
+			local_fighter.pitch = clampf(local_fighter.pitch + look.y, -1.38, 1.38)
+			local_fighter.hold_down(look.y)
+			# Diskrete Zielhilfe (nur bei aktiver Stick-Eingabe oder kurzem ADS-Einschwenken)
+			if target and Controls.aim_assist_level > 0 and controls.device == "pad":
+				_apply_aim_assist(local_fighter, target, dt)
+			local_fighter._apply_rotations()
+		local_fighter.update_local_visuals(dt)
+		Fighter.hide_names = local_fighter.scoped()
+		if not local_fighter.alive:
+			_streak = 0
+
+
 func _physics_process(dt: float) -> void:
 	if not active or _over or (paused and not Net.online):
 		return
 
-	# Local player input
+	# Local player movement & action inputs (camera look runs at full display Hz in _process)
 	var local_cmd := {}
 	if is_instance_valid(local_fighter) and controls and not paused:
-		local_cmd = controls.read_frame(dt, local_fighter.look_scale())
-		local_fighter.yaw = wrapf(local_fighter.yaw + local_cmd.look.x, -PI, PI)
-		local_fighter.pitch = clampf(local_fighter.pitch + local_cmd.look.y, -1.38, 1.38)
-		local_fighter.hold_down(local_cmd.look.y)
-		# Gentle controller aim-assist for handhelds like AYN Thor
-		if Controls.aim_assist and controls.device == "pad" and local_fighter.alive:
-			_apply_aim_assist(local_fighter, dt)
-		local_fighter.ads = bool(local_cmd.ads)
+		local_cmd = controls.read_frame(dt, local_fighter.look_scale(), false)
+		var now_ads := bool(local_cmd.ads)
+		if now_ads and not _was_ads and controls.device == "pad" and Controls.aim_assist_level > 0:
+			_ads_snap_t = 0.14
+		_was_ads = now_ads
+		_ads_snap_t = maxf(0.0, _ads_snap_t - dt)
+		local_fighter.ads = now_ads
 		if local_fighter.ads and local_fighter.has_scope() and int(local_cmd.weapon_step) != 0:
 			# Im Zielfernrohr stellt die Wechseltaste die Vergrößerung um
 			var z := posmod(local_fighter.zoom + 1, 2) if int(local_cmd.weapon_step) > 0 else 0
 			if z != local_fighter.zoom:
 				local_fighter.zoom = z
 				Sfx.play("zoom", -8.0)
-		elif mode == "dm":
+		elif mode in ["dm", "range"]:
 			if int(local_cmd.weapon_direct) >= 0 and int(local_cmd.weapon_direct) in local_fighter.unlocked_weapons:
 				local_fighter.set_weapon(int(local_cmd.weapon_direct))
 			elif int(local_cmd.weapon_step) != 0:
 				local_fighter.cycle_weapon(int(local_cmd.weapon_step))
 		if bool(local_cmd.reload):
 			local_fighter.start_reload()
-	if is_instance_valid(local_fighter):
-		local_fighter.update_local_visuals(dt)
-		Fighter.hide_names = local_fighter.scoped()
-		if not local_fighter.alive:
-			_streak = 0
 
 	if Net.is_host():
 		_host_step(dt, local_cmd)
@@ -208,31 +228,62 @@ func _physics_process(dt: float) -> void:
 		_client_step(dt, local_cmd)
 
 
-func _apply_aim_assist(f: Fighter, dt: float) -> void:
+func _find_aim_target(f: Fighter) -> Fighter:
 	var eye := f.eye_pos()
 	var fwd := f.aim_dir()
 	var best: Fighter = null
 	var zoomed := f.cam.fov / 78.0 if is_instance_valid(f.cam) else 1.0
-	var best_dot := cos(deg_to_rad(7.5 * zoomed))  # Der Fangbereich bleibt auf dem Bildschirm gleich groß
+	var cone_deg := (5.8 if Controls.aim_assist_level == 1 else 7.2) * zoomed
+	var best_dot := cos(deg_to_rad(cone_deg))
 	for other in fighters:
 		if other == f or not other.alive:
 			continue
-		var to := (other.eye_pos() - Vector3(0, 0.25, 0)) - eye
+		var to := (other.eye_pos() - Vector3(0, 0.32, 0)) - eye
 		var dist := to.length()
-		if dist > (110.0 if f.has_scope() else 42.0) or dist < 1.2:
+		if dist > (105.0 if f.has_scope() else 40.0) or dist < 1.4:
 			continue
 		var d := fwd.dot(to / dist)
 		if d > best_dot and _clear_line(eye, eye + to):
 			best_dot = d
 			best = other
-	if best:
-		var target_v := (best.eye_pos() - Vector3(0, 0.25, 0)) - eye
-		var want_yaw := atan2(-target_v.x, -target_v.z)
-		var flat := Vector2(target_v.x, target_v.z).length()
-		var want_pitch := clampf(atan2(target_v.y, maxf(0.1, flat)), -1.35, 1.35)
-		var strength := (2.8 if f.scoped() else (4.8 if f.ads else 2.6)) * dt
-		f.yaw = lerp_angle(f.yaw, want_yaw, clampf(strength, 0.0, 0.28))
-		f.pitch = lerpf(f.pitch, want_pitch, clampf(strength, 0.0, 0.28))
+	return best
+
+
+func _compute_aim_friction(f: Fighter, target: Fighter) -> float:
+	if target == null:
+		return 1.0
+	var eye := f.eye_pos()
+	var to := ((target.eye_pos() - Vector3(0, 0.32, 0)) - eye).normalized()
+	var ang := rad_to_deg(acos(clampf(f.aim_dir().dot(to), -1.0, 1.0)))
+	var zoomed := f.cam.fov / 78.0 if is_instance_valid(f.cam) else 1.0
+	var inner := 2.4 * zoomed
+	var outer := 5.8 * zoomed
+	var t := 1.0 - smoothstep(inner, outer, ang)
+	var min_scale := 0.58 if Controls.aim_assist_level == 1 else 0.48
+	return lerpf(1.0, min_scale, t)
+
+
+func _apply_aim_assist(f: Fighter, best: Fighter, dt: float) -> void:
+	# Diskret: ohne Stick-Bewegung (und ohne frischen LT-Druck) zieht die Kamera niemals von allein
+	var active_input := controls.last_stick_activity if controls else 0.0
+	if active_input < 0.08 and _ads_snap_t <= 0.0:
+		return
+	var eye := f.eye_pos()
+	# Zielt auf den Oberkörper (nicht Kopf), damit Kopftreffer verdient bleiben
+	var target_v := (best.eye_pos() - Vector3(0, 0.34, 0)) - eye
+	var want_yaw := atan2(-target_v.x, -target_v.z)
+	var flat := Vector2(target_v.x, target_v.z).length()
+	var want_pitch := clampf(atan2(target_v.y, maxf(0.1, flat)), -1.35, 1.35)
+	var base_pull := 0.95 if Controls.aim_assist_level == 1 else 1.85
+	var mult := (0.65 if f.scoped() else (1.25 if f.ads else 0.85)) * clampf(active_input * 1.6, 0.0, 1.0)
+	if _ads_snap_t > 0.0:
+		# Ganz sanfter Einschwenk-Impuls beim Anvisieren innerhalb eines engen 3.5°-Kegels
+		var ang := rad_to_deg(acos(clampf(f.aim_dir().dot(target_v.normalized()), -1.0, 1.0)))
+		if ang < 3.6:
+			mult = maxf(mult, 2.2 if Controls.aim_assist_level == 1 else 3.4)
+	var k := 1.0 - exp(-base_pull * mult * dt)
+	f.yaw = lerp_angle(f.yaw, want_yaw, clampf(k, 0.0, 0.14))
+	f.pitch = lerpf(f.pitch, want_pitch, clampf(k * 0.75, 0.0, 0.10))
 
 
 func _clear_line(from: Vector3, to: Vector3) -> bool:
@@ -240,10 +291,11 @@ func _clear_line(from: Vector3, to: Vector3) -> bool:
 
 
 func _host_step(dt: float, local_cmd: Dictionary) -> void:
-	time_left = maxf(0.0, time_left - dt)
-	if time_left <= 0.0:
-		_finish_match()
-		return
+	if mode != "range":
+		time_left = maxf(0.0, time_left - dt)
+		if time_left <= 0.0:
+			_finish_match()
+			return
 
 	var space := get_world_3d().direct_space_state
 	# Step pickups respawn
@@ -356,8 +408,9 @@ func _client_step(dt: float, local_cmd: Dictionary) -> void:
 			var err := local_fighter.global_position.distance_to(local_fighter.net_pos)
 			if err > 4.0:
 				local_fighter.global_position = local_fighter.net_pos
-			elif err > 0.25:
-				local_fighter.global_position = local_fighter.global_position.lerp(local_fighter.net_pos, clampf(8.0 * dt, 0.0, 1.0))
+				local_fighter.reset_physics_interpolation()
+			elif err > 0.55:
+				local_fighter.global_position = local_fighter.global_position.lerp(local_fighter.net_pos, 1.0 - exp(-6.5 * dt))
 
 		var mv: Vector2 = local_cmd.get("move", Vector2.ZERO)
 		_rpc_client_input.rpc_id(1, mv, local_fighter.yaw, local_fighter.pitch,
@@ -655,6 +708,8 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 		_rpc_hurt.rpc_id(victim.peer, amount, source)
 
 	if died:
+		if victim.is_dummy:
+			victim.respawn_t = 1.4
 		var push := (victim.global_position - source).normalized()
 		_death_fx(victim, push, amount / 60.0)
 		if Net.online:
@@ -826,6 +881,8 @@ func _muzzle_fx(shooter: Fighter, w: Dictionary, dir: Vector3) -> Vector3:
 	var at := shooter.muzzle_point()
 	shooter.trigger_muzzle_fx(w.color)
 	_sound_at(str(w.sfx), at, shooter.is_local)
+	if not shooter.is_local:
+		radar_ping.emit(shooter.fid, shooter.global_position)
 	if shooter.is_local:
 		Controls.rumble(int(28 + kick * 900.0), clampf(0.25 + kick * 4.0, 0.0, 1.0), clampf(0.3 + kick * 5.5, 0.0, 1.0))
 	if w.id == "blade":

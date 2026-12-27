@@ -3,10 +3,13 @@ extends Control
 ## Cyberpunk-HUD: dynamisches Fadenkreuz + Hitmarker, HP/Schild/Dash, Waffe & Munition,
 ## Gun-Game-Stufe, Timer, Kill-Feed, Schadens-Vignette und Tab/Select-Scoreboard.
 
+static var radar_enabled := true
+
 var game: Node3D
 var controls: Controls
 
 var _feed: Array[Dictionary] = []  # {text, t}
+var _radar_pings := {}  # fid -> {pos: Vector3, t: float}
 var _banner_title := ""
 var _banner_sub := ""
 var _banner_col := Ui.CYAN
@@ -34,6 +37,7 @@ func _ready() -> void:
 		game.banner_event.connect(_on_banner)
 		game.hit_event.connect(_on_hit)
 		game.hurt_event.connect(_on_hurt)
+		game.radar_ping.connect(_on_radar_ping)
 	_haze = ColorRect.new()
 	_haze.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,12 +65,17 @@ void fragment(){
 
 func reset() -> void:
 	_feed.clear()
+	_radar_pings.clear()
 	_banner_t = 0.0
 	_numbers.clear()
 	_hurts.clear()
 	_hit_t = 0.0
 	_kill_t = 0.0
 	_pain = 0.0
+
+
+func _on_radar_ping(fid: int, pos: Vector3) -> void:
+	_radar_pings[fid] = {"pos": pos, "t": 2.6}
 
 
 ## Eigener Treffer: weiß am Körper, blau am Schild, gelb am Kopf, magenta bei einem Kill
@@ -131,6 +140,10 @@ func _process(dt: float) -> void:
 			list[k].t -= dt
 			if list[k].t <= 0.0:
 				list.remove_at(k)
+	for fid in _radar_pings.keys():
+		_radar_pings[fid].t -= dt
+		if _radar_pings[fid].t <= 0.0:
+			_radar_pings.erase(fid)
 	for n in _numbers:
 		n.pop = maxf(0.0, n.pop - dt * 6.0)
 	var me: Fighter = game.me() if game and game.active else null
@@ -192,17 +205,23 @@ func _draw() -> void:
 	draw_style_box(Ui.box_style(Color(0.04, 0.06, 0.11, 0.84), Ui.CYAN, 0, 8, 2), top_rect)
 	var mins := int(game.time_left) / 60
 	var secs := int(game.time_left) % 60
-	var mode_str := "GUN GAME" if game.mode == "gungame" else "DEATHMATCH"
-	draw_string(f, Vector2(top_rect.position.x + 14, top_rect.position.y + 23), mode_str, HORIZONTAL_ALIGNMENT_LEFT, 160, 15, Ui.MAGENTA)
-	draw_string(f, Vector2(cx - 50, top_rect.position.y + 27), "%02d:%02d" % [mins, secs], HORIZONTAL_ALIGNMENT_CENTER, 100, 24, Ui.TEXT)
+	var mode_str := "SCHIESSSTAND" if game.mode == "range" else ("GUN GAME" if game.mode == "gungame" else "DEATHMATCH")
+	draw_string(f, Vector2(top_rect.position.x + 14, top_rect.position.y + 23), mode_str, HORIZONTAL_ALIGNMENT_LEFT, 160, 15, Ui.GREEN if game.mode == "range" else Ui.MAGENTA)
+	draw_string(f, Vector2(cx - 50, top_rect.position.y + 27), "∞" if game.mode == "range" else ("%02d:%02d" % [mins, secs]), HORIZONTAL_ALIGNMENT_CENTER, 100, 24, Ui.TEXT)
 	var ranked: Array[Fighter] = game.ranked_fighters()
 	var leader: Fighter = ranked[0] if not ranked.is_empty() else me
 	var sub_line := ""
-	if game.mode == "gungame":
+	if game.mode == "range":
+		sub_line = "TREFFER: %d  ·  KOPFTREFFER: %d  ·  START / ESC ZURÜCK" % [me.kills, me.heads]
+	elif game.mode == "gungame":
 		sub_line = "STUFE %d/%d   ·   FÜHREND: %s (%d/%d)" % [me.gg_tier + 1, Data.WEAPONS.size(), leader.pname, mini(leader.gg_tier + 1, Data.WEAPONS.size()), Data.WEAPONS.size()]
 	else:
 		sub_line = "KILLS: %d / %d   ·   FÜHREND: %s (%d)" % [me.kills, game.kill_limit, leader.pname, leader.kills]
 	draw_string(f, Vector2(top_rect.position.x, top_rect.position.y + 46), sub_line, HORIZONTAL_ALIGNMENT_CENTER, top_w, 14, Ui.CYAN)
+
+	# Cyber-Radar oben links (beim Zielfernrohr ausgeblendet)
+	if radar_enabled and me.alive and not me.scoped():
+		_draw_radar(me, inset, leader)
 
 	# Top-right Kill Feed & FPS/Ping
 	var rx := w - 20.0 - inset.y
@@ -273,6 +292,52 @@ func _draw() -> void:
 	# Scoreboard overlay (Tab / Select)
 	if controls and controls.is_scoreboard_held():
 		_draw_scoreboard(f, cx, cy)
+
+
+## Cyber-Radar oben links: zeigt Schuss-Pings in der Nähe, den Führenden im Gun Game und aktive Pickups
+func _draw_radar(me: Fighter, inset: Vector2, leader: Fighter) -> void:
+	var r := 56.0
+	var c := Vector2(22.0 + inset.x + r, 22.0 + r)
+	var max_dist := 34.0
+	draw_circle(c, r, Color(0.03, 0.05, 0.09, 0.78))
+	draw_arc(c, r, 0.0, TAU, 40, Color(Ui.CYAN, 0.65), 2.0, true)
+	draw_arc(c, r * 0.5, 0.0, TAU, 28, Color(Ui.CYAN, 0.18), 1.0, true)
+	draw_line(c + Vector2(-r + 4, 0), c + Vector2(r - 4, 0), Color(Ui.CYAN, 0.14), 1.0)
+	draw_line(c + Vector2(0, -r + 4), c + Vector2(0, r - 4), Color(Ui.CYAN, 0.14), 1.0)
+	var inv := Basis(Vector3.UP, me.yaw).inverse()
+	# Aktive Heil-/Schild-Pickups dezent markieren
+	if game.arena:
+		for p in game.arena.pickups:
+			if not p.active:
+				continue
+			var rel: Vector3 = inv * (p.pos - me.global_position)
+			var v := Vector2(rel.x, rel.z) / max_dist
+			if v.length() <= 0.94:
+				var pcol := Ui.GREEN if p.kind == "health" else (Ui.CYAN if p.kind == "shield" else Ui.AMBER)
+				draw_circle(c + v * (r - 6.0), 2.5, Color(pcol, 0.65))
+	# Im Schießstand alle Ziel-Bots zeigen
+	if game.mode == "range":
+		for other: Fighter in game.fighters:
+			if other == me or not other.alive:
+				continue
+			var rel: Vector3 = inv * (other.global_position - me.global_position)
+			var v := (Vector2(rel.x, rel.z) / max_dist).limit_length(0.92)
+			draw_circle(c + v * (r - 6.0), 4.0, Ui.AMBER)
+	# Feindliche Schuss-Pings (verblassen sanft)
+	for fid in _radar_pings:
+		var ping: Dictionary = _radar_pings[fid]
+		var rel: Vector3 = inv * (ping.pos - me.global_position)
+		var v := (Vector2(rel.x, rel.z) / max_dist).limit_length(0.92)
+		var a := clampf(float(ping.t) / 2.2, 0.0, 1.0)
+		draw_circle(c + v * (r - 6.0), 4.2, Color(Ui.MAGENTA, a))
+	# Gun-Game-Führenden ab Stufe 5 markieren
+	if game.mode == "gungame" and leader != me and leader.alive and leader.gg_tier >= 4:
+		var rel: Vector3 = inv * (leader.global_position - me.global_position)
+		var v := (Vector2(rel.x, rel.z) / max_dist).limit_length(0.92)
+		var pt := c + v * (r - 6.0)
+		draw_colored_polygon(PackedVector2Array([pt + Vector2(0, -5), pt + Vector2(5, 0), pt + Vector2(0, 5), pt + Vector2(-5, 0)]), Ui.AMBER)
+	# Eigener Richtungs-Pfeil in der Mitte
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(5, 5), c + Vector2(0, 2), c + Vector2(-5, 5)]), Ui.CYAN)
 
 
 ## Leuchtpunkt im Visier: Mini nur ein Punkt, Holo mit Ring

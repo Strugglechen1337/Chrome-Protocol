@@ -8,11 +8,18 @@ signal device_changed(device: String)
 signal chat_pressed
 
 static var vibration := true
-static var deadzone := 0.16
+static var deadzone := 0.14
 static var mouse_sens := 1.0
 static var pad_sens := 1.0
 static var invert_y := false
-static var aim_assist := true
+static var aim_assist_level := 1  # 0 Aus, 1 Diskret, 2 Standard
+static var gyro_ads := false
+static var gyro_sens := 1.0
+static var aim_assist: bool:
+	get:
+		return aim_assist_level > 0
+	set(v):
+		aim_assist_level = 1 if v else 0
 
 var menu_open := false:  # Pause oder Chat offen: Spieltasten ruhen, Tippen und Klicken gehören dem Menü
 	set(v):
@@ -25,8 +32,10 @@ var move_vec := Vector2.ZERO
 var look_touch_id := -1
 var look_delta := Vector2.ZERO
 var held := {}  # touch_id -> button_name
+var last_stick_activity := 0.0  # >0 wenn Spieler aktiv läuft oder mit Stick zielt
 
 var _mouse_delta := Vector2.ZERO
+var _pad_smooth := Vector2.ZERO
 var _jump_queued := false
 var _dash_queued := false
 var _reload_queued := false
@@ -147,7 +156,7 @@ func _touch_buttons() -> Dictionary:
 
 func _input(e: InputEvent) -> void:
 	var was := device
-	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.35):
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > maxf(deadzone, 0.18)):
 		device = "pad"
 	elif e is InputEventKey:
 		device = "keys"
@@ -247,6 +256,7 @@ func _handle_touch(id: int, p: Vector2, down: bool) -> void:
 
 func _drop_input() -> void:
 	_mouse_delta = Vector2.ZERO
+	_pad_smooth = Vector2.ZERO
 	look_delta = Vector2.ZERO
 	_jump_queued = false
 	_dash_queued = false
@@ -256,6 +266,7 @@ func _drop_input() -> void:
 	move_stick_id = -1
 	look_touch_id = -1
 	move_vec = Vector2.ZERO
+	last_stick_activity = 0.0
 	held.clear()
 
 
@@ -267,7 +278,65 @@ func is_scoreboard_held() -> bool:
 	return is_visible_in_tree() and _on("scoreboard")
 
 
-func read_frame(dt: float, ads_mult := 1.0) -> Dictionary:
+## Liest reine Blickeingaben mit Bildschirm-Framerate (_process) für seidenweiche 120/144 Hz Kamera.
+func read_look(dt: float, ads_mult := 1.0, friction := 1.0, ads_held := false) -> Vector2:
+	if not is_visible_in_tree() or menu_open:
+		_mouse_delta = Vector2.ZERO
+		_pad_smooth = Vector2.ZERO
+		look_delta = Vector2.ZERO
+		return Vector2.ZERO
+
+	var y_sign := -1.0 if invert_y else 1.0
+	var look := Vector2.ZERO
+
+	# Maus: direkt und ungedämpft
+	if _mouse_delta != Vector2.ZERO:
+		look.x -= _mouse_delta.x * 0.0022 * mouse_sens * ads_mult
+		look.y -= _mouse_delta.y * 0.0022 * mouse_sens * ads_mult * y_sign
+		_mouse_delta = Vector2.ZERO
+
+	# Touch-Umsehen
+	if look_delta != Vector2.ZERO:
+		look.x -= look_delta.x * 0.0040 * pad_sens * ads_mult
+		look.y -= look_delta.y * 0.0034 * pad_sens * ads_mult * y_sign
+		look_delta = Vector2.ZERO
+
+	# Rechter Stick (AYN Thor / Gamepad): feine Präzisionskurve + Dual-Zone-Turn-Boost + leichtes Smoothing
+	var pads := Input.get_connected_joypads()
+	var target_rate := Vector2.ZERO
+	var stick_mag := 0.0
+	if not pads.is_empty():
+		var rx := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X)
+		var ry := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y)
+		var rvec := Vector2(rx, ry)
+		var rlen := rvec.length()
+		if rlen > deadzone:
+			var scaled := clampf((rlen - deadzone) / maxf(0.05, 1.0 - deadzone), 0.0, 1.0)
+			stick_mag = scaled
+			var curved := pow(scaled, 2.2)
+			# Dual-Zone: ab 86 % Stick-Ausschlag schneller drehen, innen präzise bleiben
+			var boost := 1.0 + smoothstep(0.86, 1.0, scaled) * (0.55 if not ads_held else 0.25)
+			var dir := rvec / rlen
+			target_rate.x = -dir.x * curved * 2.25 * boost * pad_sens * ads_mult * friction
+			target_rate.y = -dir.y * curved * 1.38 * boost * pad_sens * ads_mult * friction * y_sign
+	_pad_smooth = _pad_smooth.lerp(target_rate, 1.0 - exp(-36.0 * dt))
+	look += _pad_smooth * dt
+
+	# Optionales Gyro-Feinzielen beim Gedrückthalten von LT (ideal für AYN Thor)
+	if gyro_ads and ads_held and OS.has_feature("mobile"):
+		var g := Input.get_gyroscope()
+		if g.length() > 0.025:
+			look.x += g.y * 0.85 * gyro_sens * ads_mult * dt
+			look.y += g.x * 0.85 * gyro_sens * ads_mult * y_sign * dt
+
+	# Aktivitätswert für diskrete Zielhilfe (reagiert nur bei echter Spieler-Eingabe)
+	var mx := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+	var my := Input.get_action_strength("move_back") - Input.get_action_strength("move_fwd")
+	last_stick_activity = maxf(stick_mag, Vector2(mx, my).length())
+	return look
+
+
+func read_frame(dt: float, ads_mult := 1.0, include_look := true) -> Dictionary:
 	var out := {
 		"move": Vector2.ZERO,
 		"look": Vector2.ZERO,
@@ -279,7 +348,7 @@ func read_frame(dt: float, ads_mult := 1.0) -> Dictionary:
 		"weapon_step": 0,
 		"weapon_direct": -1,
 	}
-	if not is_visible_in_tree():
+	if not is_visible_in_tree() or menu_open:
 		_drop_input()
 		return out
 
@@ -292,36 +361,9 @@ func read_frame(dt: float, ads_mult := 1.0) -> Dictionary:
 		mv = mv.normalized()
 	out.move = mv
 
-	var y_sign := -1.0 if invert_y else 1.0
+	if include_look:
+		out.look = read_look(dt, ads_mult, 1.0, _on("ads"))
 
-	# Mouse look
-	var look := Vector2.ZERO
-	if _mouse_delta != Vector2.ZERO:
-		look.x -= _mouse_delta.x * 0.0024 * mouse_sens * ads_mult
-		look.y -= _mouse_delta.y * 0.0024 * mouse_sens * ads_mult * y_sign
-		_mouse_delta = Vector2.ZERO
-
-	# Touch look
-	if look_delta != Vector2.ZERO:
-		look.x -= look_delta.x * 0.0046 * pad_sens * ads_mult
-		look.y -= look_delta.y * 0.0042 * pad_sens * ads_mult * y_sign
-		look_delta = Vector2.ZERO
-
-	# Gamepad Right Stick (AYN Thor Hall-effect dual analog)
-	var pads := Input.get_connected_joypads()
-	if not pads.is_empty():
-		var rx := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X)
-		var ry := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y)
-		var rvec := Vector2(rx, ry)
-		var rlen := rvec.length()
-		if rlen > deadzone:
-			var scaled := clampf((rlen - deadzone) / maxf(0.05, 1.0 - deadzone), 0.0, 1.0)
-			var curved := pow(scaled, 1.65)
-			var dir := rvec / rlen
-			look.x -= dir.x * curved * 3.1 * pad_sens * ads_mult * dt
-			look.y -= dir.y * curved * 2.4 * pad_sens * ads_mult * y_sign * dt
-
-	out.look = look
 	out.fire = _on("fire")
 	out.ads = _on("ads")
 	out.jump = _jump_queued or _on("jump")

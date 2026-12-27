@@ -102,6 +102,7 @@ func run() -> void:
 	await _recoil()
 	await _sniper()
 	await _fall()
+	await _aim_and_range()
 	_profile()
 
 	f = await _begin(0)
@@ -205,6 +206,33 @@ func _fall() -> void:
 	f[2].global_position = Vector3(300, -20, 300)
 	await frames(90)
 	check.call(f[2].deaths == 1 and f[1].kills == 1, "Absturz zählt als Tod, der letzte Gegner bekommt den Punkt")
+
+
+func _aim_and_range() -> void:
+	# Diskrete Zielhilfe: bremst Stick leicht über dem Ziel ab, zieht im Stand aber nicht von allein
+	Net.start_range(3, 0)
+	await frames(4)
+	var g: Node3D = main.game
+	var me: Fighter = g.local_fighter
+	check.call(g.mode == "range" and me.unlocked_weapons.size() == Data.WEAPONS.size(), "Schießstand startet mit allen 9 Waffen")
+	check.call(g.fighters.size() == 5 and g.fighters[1].is_dummy, "Schießstand erzeugt 4 friedliche Ziel-Bots")
+	me.spawn_at(Vector3(-22, 0.05, 22), 0.0)
+	g.fighters[1].spawn_at(Vector3(-21.4, 0.05, 10), 0.0)
+	await frames(2)
+	Controls.aim_assist_level = 1
+	main.controls.device = "pad"
+	main.controls.last_stick_activity = 0.0
+	var yaw_before := me.yaw
+	var tgt: Fighter = g._find_aim_target(me)
+	var fric: float = g._compute_aim_friction(me, tgt)
+	g._apply_aim_assist(me, tgt, 0.016)
+	check.call(tgt == g.fighters[1] and fric < 0.95, "Diskrete Zielhilfe erkennt Ziel und bremst Stick sanft ab (%.2f)" % fric)
+	check.call(is_equal_approx(me.yaw, yaw_before), "Diskrete Zielhilfe zieht im Stand ohne Stick-Eingabe nicht von allein")
+	main.controls.last_stick_activity = 0.6
+	g._apply_aim_assist(me, tgt, 0.05)
+	check.call(absf(me.yaw - yaw_before) > 0.0005 and absf(me.yaw - yaw_before) < 0.05, "Diskrete Zielhilfe führt bei aktiver Eingabe sanft mit")
+	g.leave_match()
+	await frames(2)
 
 
 func _profile() -> void:

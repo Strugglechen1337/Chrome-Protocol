@@ -5,12 +5,13 @@ extends CharacterBody3D
 
 const MAX_HP := 100.0
 const MAX_SHIELD := 50.0
-const WALK_SPEED := 8.6
-const DASH_SPEED := 19.5
-const DASH_TIME := 0.18
+const WALK_SPEED := 6.2
+const SPRINT_SPEED := 7.6
+const DASH_SPEED := 15.8
+const DASH_TIME := 0.20
 const DASH_CD := 2.4
-const JUMP_SPEED := 8.8
-const GRAVITY := 21.0
+const JUMP_SPEED := 8.5
+const GRAVITY := 20.5
 const EYE_HEIGHT := 1.56
 
 static var hide_names := false  # Im Zielfernrohr zeigt die Optik die Namen
@@ -54,7 +55,10 @@ var dash_t := 0.0
 var dash_cd := 0.0
 var dash_dir := Vector3.ZERO
 var coyote_t := 0.0
+var jump_buf := 0.0
+var sprint_t := 0.0
 var hurt_flash := 0.0
+var is_dummy := false  # Ziel-Bot im Schießstand (schießt nicht zurück)
 
 # Remote interpolation targets
 var net_pos := Vector3.ZERO
@@ -74,6 +78,7 @@ var foe_t := 0.0
 var _sees := false
 var _bot_repath := 0.0
 var _bot_strafe := 1.0
+var _bot_strafe_cur := 0.0
 var _bot_strafe_t := 0.0
 var _bot_diff := 1
 
@@ -108,6 +113,7 @@ func setup(info: Dictionary, local: bool, mode: String, diff := 1) -> void:
 	skin_idx = clampi(int(info.skin), 0, Data.SKINS.size() - 1)
 	is_local = local
 	is_bot = peer == 0
+	is_dummy = bool(info.get("dummy", false))
 	_bot_diff = diff
 	collision_layer = 2
 	collision_mask = 1
@@ -128,6 +134,11 @@ func setup(info: Dictionary, local: bool, mode: String, diff := 1) -> void:
 		gg_tier = 0
 		weapon_idx = 0
 		unlocked_weapons = [0]
+	elif mode == "range":
+		unlocked_weapons = []
+		for i in Data.WEAPONS.size():
+			unlocked_weapons.append(i)
+		weapon_idx = clampi(int(info.get("start_weapon", 3)), 0, Data.WEAPONS.size() - 1)
 	else:
 		unlocked_weapons = start
 		weapon_idx = 3 if not is_bot else randi() % 5
@@ -222,6 +233,9 @@ func spawn_at(pos: Vector3, look_yaw: float) -> void:
 	reload_t = 0.0
 	dash_t = 0.0
 	dash_cd = 0.0
+	coyote_t = 0.0
+	jump_buf = 0.0
+	sprint_t = 0.0
 	hurt_flash = 0.0
 	for i in arsenal.size():
 		ammo[i] = int(arsenal[i].mag)
@@ -231,6 +245,7 @@ func spawn_at(pos: Vector3, look_yaw: float) -> void:
 	_seen_pos = Vector3.INF
 	_apply_rotations()
 	_rebuild_weapon_meshes()
+	reset_physics_interpolation()
 
 
 func set_weapon(idx: int) -> void:
@@ -354,7 +369,8 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 		shield = minf(MAX_SHIELD, shield + 14.0 * dt)
 
 	var basis_y := Basis(Vector3.UP, yaw)
-	var wish := (basis_y * Vector3(move_in.x, 0.0, move_in.y))
+	var move_scaled := Vector2(move_in.x * 0.85, move_in.y * (0.78 if move_in.y > 0.0 else 1.0))
+	var wish := (basis_y * Vector3(move_scaled.x, 0.0, move_scaled.y))
 	if wish.length() > 1.0:
 		wish = wish.normalized()
 
@@ -368,7 +384,7 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 		dashed = true
 		if is_local:
 			Sfx.play("dash", -3.0)
-			Controls.rumble(45, 0.45, 0.25)
+			Controls.rumble(40, 0.4, 0.25)
 
 	if is_on_floor():
 		coyote_t = 0.12
@@ -376,19 +392,33 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 		coyote_t = maxf(0.0, coyote_t - dt)
 		velocity.y -= GRAVITY * dt
 
+	# Automatisches leichtes Sprinten bei Vorwärtsbewegung außerhalb von ADS & Schießen
+	var wants_sprint := move_in.y < -0.78 and absf(move_in.x) < 0.45 and not ads and fire_cd <= 0.0 and reload_t <= 0.0 and is_on_floor()
+	sprint_t = move_toward(sprint_t, 1.0 if wants_sprint else 0.0, dt * (2.6 if wants_sprint else 5.5))
+
 	if dash_t > 0.0:
 		dash_t -= dt
-		velocity.x = dash_dir.x * DASH_SPEED
-		velocity.z = dash_dir.z * DASH_SPEED
+		var dash_curve := lerpf(WALK_SPEED, DASH_SPEED, smoothstep(0.0, 0.45, dash_t / DASH_TIME))
+		velocity.x = dash_dir.x * dash_curve
+		velocity.z = dash_dir.z * dash_curve
 	else:
-		var spd := WALK_SPEED * (0.68 if ads else 1.0) * (1.16 if weapon().id == "blade" else 1.0)
-		var accel := 14.0 if is_on_floor() else 4.5
-		velocity.x = lerpf(velocity.x, wish.x * spd, clampf(accel * dt, 0.0, 1.0))
-		velocity.z = lerpf(velocity.z, wish.z * spd, clampf(accel * dt, 0.0, 1.0))
+		var base_spd := lerpf(WALK_SPEED, SPRINT_SPEED, smoothstep(0.0, 1.0, sprint_t))
+		var spd := base_spd * (0.68 if ads else 1.0) * (1.14 if weapon().id == "blade" else 1.0)
+		var stopping := wish.length_squared() < 0.02
+		var rate := (12.5 if stopping else 10.5) if is_on_floor() else 4.2
+		var k := 1.0 - exp(-rate * dt)
+		velocity.x = lerpf(velocity.x, wish.x * spd, k)
+		velocity.z = lerpf(velocity.z, wish.z * spd, k)
 
-	if jump_pressed and coyote_t > 0.0:
+	if jump_pressed:
+		jump_buf = 0.13
+	else:
+		jump_buf = maxf(0.0, jump_buf - dt)
+
+	if jump_buf > 0.0 and coyote_t > 0.0:
 		velocity.y = JUMP_SPEED
 		coyote_t = 0.0
+		jump_buf = 0.0
 		if is_local:
 			Sfx.play("jump", -7.0)
 
@@ -509,9 +539,10 @@ func update_remote_visuals(dt: float) -> void:
 	if is_local:
 		return
 	if not Net.is_host():
-		global_position = global_position.lerp(net_pos, clampf(18.0 * dt, 0.0, 1.0))
-		yaw = lerp_angle(yaw, net_yaw, clampf(18.0 * dt, 0.0, 1.0))
-		pitch = lerpf(pitch, net_pitch, clampf(18.0 * dt, 0.0, 1.0))
+		var k := 1.0 - exp(-12.5 * dt)
+		global_position = global_position.lerp(net_pos, k)
+		yaw = lerp_angle(yaw, net_yaw, k)
+		pitch = lerpf(pitch, net_pitch, k)
 		_apply_rotations()
 	_rebuild_weapon_meshes()
 	_animate(dt)
@@ -587,8 +618,27 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 	_bot_repath -= dt
 	_bot_strafe_t -= dt
 	if _bot_strafe_t <= 0.0:
-		_bot_strafe_t = randf_range(0.6, 1.8)
+		_bot_strafe_t = randf_range(1.1, 2.4)
 		_bot_strafe = -1.0 if randf() < 0.5 else 1.0
+	_bot_strafe_cur = lerpf(_bot_strafe_cur, _bot_strafe, 1.0 - exp(-4.5 * dt))
+
+	# Schießstand-Zielscheiben-Bot: läuft ruhig Streife, schießt aber nicht zurück
+	if is_dummy:
+		if _bot_repath <= 0.0 or (_leg >= _path.size() and not _path.is_empty()):
+			var goal := arena.random_goal(space)
+			_path = arena.route(global_position, goal, space)
+			_leg = 1 if _path.size() > 1 else 0
+			_bot_repath = 3.5 + _path.size() * 0.9
+		if _leg < _path.size():
+			var to_g := _path[_leg] - global_position
+			if Vector2(to_g.x, to_g.z).length() < 1.1:
+				_leg += 1
+			yaw = lerp_angle(yaw, atan2(-to_g.x, -to_g.z), 1.0 - exp(-5.0 * dt))
+			pitch = lerpf(pitch, 0.0, 1.0 - exp(-5.0 * dt))
+			var way := (Basis(Vector3.UP, -yaw) * Vector3(to_g.x, 0, to_g.z)).normalized()
+			cmd.move = Vector2(way.x, way.z) * 0.65
+		_apply_rotations()
+		return cmd
 
 	# Find nearest visible enemy
 	var target: Fighter = null
@@ -632,19 +682,20 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 		var flat := Vector2(aim_vec.x, aim_vec.z).length()
 		var want_yaw := atan2(-aim_vec.x, -aim_vec.z)
 		var want_pitch := clampf(atan2(aim_vec.y, maxf(0.1, flat)), -1.1, 1.1)
-		var turn_spd: float = [4.2, 7.2, 11.5][_bot_diff]
-		yaw = lerp_angle(yaw, want_yaw, clampf(turn_spd * dt, 0.0, 1.0))
-		pitch = lerpf(pitch, want_pitch, clampf(turn_spd * dt, 0.0, 1.0))
+		var turn_spd: float = [3.8, 6.2, 9.5][_bot_diff]
+		var tk := 1.0 - exp(-turn_spd * dt)
+		yaw = lerp_angle(yaw, want_yaw, tk)
+		pitch = lerpf(pitch, want_pitch, tk)
 		var ideal_dist := 4.5 if weapon().id == "blade" else (8.0 if weapon().id == "shotgun" else (27.0 if weapon().id == "sniper" else 16.0))
 		var fwd := -1.0 if best_d > ideal_dist + 2.5 else (0.7 if best_d < ideal_dist - 3.0 else 0.0)
-		cmd.move = Vector2(_bot_strafe * 0.85, fwd)
+		cmd.move = Vector2(_bot_strafe_cur * 0.72, fwd)
 		var angle_err := absf(wrapf(want_yaw - yaw, -PI, PI))
 		var max_range := minf(float(weapon().range), 44.0)
 		if angle_err < [0.24, 0.16, 0.10][_bot_diff] and best_d <= max_range and reload_t <= 0.0:
 			cmd.fire = randf() < [0.55, 0.82, 0.96][_bot_diff]
-		if randf() < dt * 0.45:
+		if randf() < dt * 0.30:
 			cmd.jump = true
-		if best_d < 12.0 and randf() < dt * 0.35:
+		if best_d < 11.0 and randf() < dt * 0.22:
 			cmd.dash = true
 	else:
 		# Streife: Medipack bei wenig Leben, sonst dorthin, wo zuletzt jemand zu sehen war, sonst irgendwohin

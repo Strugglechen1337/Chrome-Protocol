@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 — Butterweiche 120-Hz-Steuerung, diskrete Controller-Zielhilfe, Cyber-Radar & Schießstand
+
+- **Butterweiches Spielgefühl (120/144 Hz):** 3D-Physik-Interpolation (`physics_interpolation=true`) aktiviert und Kamera-Blicksteuerung auf volle Display-Framerate (`_process`) umgestellt. Auf Android / AYN Thor lässt sich jetzt die Ziel-Bildrate zwischen **60, 90 und 120 FPS** wählen.
+- **Ausgewogeneres Tempo & Bewegung:** Grundtempo von hektischen 8,6 m/s auf taktische **6,2 m/s** gesenkt, mit sanftem automatischem Vorwärts-Sprint (**7,6 m/s**), ruhigerem Seitwärts-/Rückwärtstempo, geschmeidigerem Dash (**15,8 m/s**), framerate-unabhängiger Beschleunigung und **Jump-Buffering** (0,13 s).
+- **Diskrete Controller-Zielhilfe (3 Stufen: Aus / Diskret / Standard):** Sanfte Ziel-Verlangsamung (Aim Friction) über Gegnern + ganz dezente Mitführung **nur bei aktiver Stick-Eingabe** (im Stand bewegt sich die Kamera nie von allein) + feine Dual-Zone-Stick-Kurve (`pow 2.2` innen, Turn-Boost am Anschlag) + leichtes Stick-Smoothing.
+- **Optionales Gyro-Feinzielen (AYN Thor / Android):** Beim Gedrückthalten von `LT` (Zielen / Sniper) lässt sich optional der Bewegungssensor mit eigener Empfindlichkeit zuschalten.
+- **Cyber-Radar (oben links):** Zeigt kurz Schuss-Pings feindlicher Runner, aktive Pickups und im Gun Game den Führenden ab Stufe 5 (in den Einstellungen umschaltbar).
+- **Schießstand direkt aus Waffenschmiede & Einstellungen:** Alle 9 Waffen sofort testen gegen 4 friedliche Ziel-Bots, um Visiere, Module, Empfindlichkeit und Zielhilfe in Ruhe einzustellen.
+- **Menschlichere Bots & ruhigerer Multiplayer:** Bots wechseln im Duell sanfter die Strafe-Richtung; entspanntere Client-Reconciliation und weichere Gegner-Interpolation verhindern Mikroruckler im Netzwerkspiel.
+
 ## 0.3.0 — Waffenschmiede, Sniper und vier neue Arenen
 
 - **Neue Spielfiguren:** Gepanzerte Cyborgs mit echten Texturen, drei Kopfformen und sechs Skins. Sie laufen, springen und zielen jetzt mit richtigen Bewegungen, die Beine folgen der Laufrichtung und beide Hände halten die Waffe.

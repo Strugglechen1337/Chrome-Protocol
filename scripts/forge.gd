@@ -46,11 +46,12 @@ func open(m: Node) -> void:
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_note)
 	var foot := HBoxContainer.new()
-	var every := Ui.button("Lack & Licht für alle", _all)
+	var every := Ui.button("Für alle", _all)
+	var test_btn := Ui.button("Schießstand", func() -> void: main.start_range(pick, "forge"), 0, true)
 	var ok := Ui.button("Fertig", _done, 0, true)
-	for b: Button in [every, ok]:
+	for b: Button in [every, test_btn, ok]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 17)
+		b.add_theme_font_size_override("font_size", 16)
 		foot.add_child(b)
 	box.add_child(foot)
 	_stat_card()

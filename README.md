@@ -27,7 +27,8 @@ Bis zu acht Runner, sechs Arenen, neun Waffen. Allein gegen Bots oder zusammen i
 
 - **Wuchtige Waffen:** Harter, sauberer Rückstoß, Trefferkreuz, Schadenszahlen, Funken und Hülsen. Mit Controller spürst du jeden Schuss.
 - **Sniper mit Cyber-Zielfernrohr:** 6- und 12-facher Zoom, ein Kopftreffer schaltet sofort aus.
-- **XP und Waffenschmiede:** Jedes Match bringt XP. Damit schaltest du Lacke, Leuchtfarben und Module frei.
+- **Butterweiche Steuerung (bis 120 FPS):** 3D-Physik-Interpolation, Dual-Zone-Stick-Kurve, 3-stufige **diskrete Controller-Zielhilfe**, optionales **Gyro-Feinzielen** (AYN Thor) und **Cyber-Radar**.
+- **XP, Waffenschmiede & Schießstand:** Jedes Match bringt XP für Lacke, Leuchtfarben und Module — alles lässt sich direkt aus der Schmiede am **Schießstand** testen.
 - **Eigene Sticker:** 16 Motive, die du frei auf deinen Roboter klebst. Deine Mitspieler sehen sie auch.
 - **Zwei Spielarten:** Im **Deathmatch** kämpft jeder gegen jeden. Im **Gun Game** bringt jeder Abschuss die nächste Waffe, und der erste Abschuss mit der Klinge gewinnt.
 - **Ohne Server:** Im WLAN finden sich die Geräte von selbst, übers Internet reicht ein Einladungscode.

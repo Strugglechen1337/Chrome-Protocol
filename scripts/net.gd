@@ -12,10 +12,10 @@ signal late_player_joined(entry: Dictionary)
 const PORT := 47820
 const FIND_PORT := 47821
 const MAX_PLAYERS := 8
-const MAGIC := "CHROMEPROT2"
+const MAGIC := "CHROMEPROT3"
 
 var players := {}  # peer_id -> {name, skin, ready, sys}
-var me := {"name": "Runner", "skin": 0, "ready": false, "sys": "pc"}
+var me := {"name": "Runner", "skin": 0, "ready": false, "sys": "pc", "guns": {}, "stickers": []}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}
 var settings := {"mode": "dm", "arena": -1, "bots": 3, "diff": 1, "minutes": 5, "kill_limit": 15}
@@ -173,7 +173,7 @@ func _hello(info: Dictionary, magic: String) -> void:
 	_push()
 	if in_match and not last_cfg.is_empty():
 		var new_fid: int = last_cfg.roster.size()
-		var entry := {"fid": new_fid, "peer": id, "skin": players[id].skin, "name": players[id].name}
+		var entry := _entry(new_fid, id, players[id])
 		last_cfg.roster.append(entry)
 		_chat.rpc(0, "", "%s steigt direkt ins Match ein!" % players[id].name)
 		var drop_cfg: Dictionary = last_cfg.duplicate(true)
@@ -239,7 +239,13 @@ func _clean(info: Dictionary) -> Dictionary:
 		"skin": clampi(int(info.get("skin", 0)), 0, Data.SKINS.size() - 1),
 		"ready": bool(info.get("ready", false)),
 		"sys": "handy" if str(info.get("sys", "pc")) == "handy" else "pc",
+		"guns": Profile.clean_loadout(info.get("guns", {})),
+		"stickers": Profile.clean_stickers(info.get("stickers", [])),
 	}
+
+
+func _entry(fid: int, peer: int, p: Dictionary) -> Dictionary:
+	return {"fid": fid, "peer": peer, "skin": p.skin, "name": p.name, "guns": p.guns, "stickers": p.stickers}
 
 
 func changed_me() -> void:
@@ -326,12 +332,7 @@ func start_match() -> void:
 	names.shuffle()
 	var list := players if online else {1: _clean(me)}
 	for id in list:
-		roster.append({
-			"fid": roster.size(),
-			"peer": id,
-			"skin": list[id].skin,
-			"name": list[id].name,
-		})
+		roster.append(_entry(roster.size(), id, list[id]))
 	var bots: int = clampi(int(settings.bots), 0, MAX_PLAYERS - roster.size())
 	if roster.size() + bots < 2:
 		bots = 1
@@ -341,6 +342,7 @@ func start_match() -> void:
 			"peer": 0,
 			"skin": randi() % Data.SKINS.size(),
 			"name": names[i % names.size()],
+			"guns": Profile.bot_look(),
 		})
 	in_match = true
 	var where: int = int(settings.arena)

@@ -46,85 +46,60 @@ func _run() -> void:
 		await _snap("lobby.jpg", 0.35)
 		Net.leave()
 
-	# 3. Deathmatch First-Person in Neon-Sektor 07
+	# 3. Waffenschmiede
 	Net.me.name = "NeonGhost"
-	Net.settings.mode = "dm"
-	Net.settings.arena = 0
-	Net.settings.bots = 5
-	Net.settings.diff = 2
-	Net.start_match()
-	await _settle(0.6)
-	var g: Node3D = main.game
-	var me: Fighter = g.local_fighter
-	if me:
-		me.spawn_at(Vector3(-11.5, 4.1, 16.5), -0.58)
-		me.pitch = -0.14
-		me.set_weapon(3)  # Helix-AR
-		me._apply_rotations()
+	main._forge()
+	await _snap("schmiede.jpg", 0.6)
+
+	# 4. Je ein Blick in jede Arena: Arena, Datei, Waffe, Standort, Ziel, zwei Gegner
+	for s: Array in SHOTS:
+		Net.settings.merge({"mode": "dm", "arena": s[0], "bots": 5, "diff": 2, "minutes": 5, "kill_limit": 25}, true)
+		Net.start_match()
+		await _settle(0.5)
+		var g: Node3D = main.game
+		var me: Fighter = g.local_fighter
+		for f: Fighter in g.fighters:
+			f.is_bot = false
+		var way: Vector3 = s[4] - s[3]
+		me.spawn_at(s[3], atan2(-way.x, -way.z))
+		me.pitch = atan2(way.y, Vector2(way.x, way.z).length())
+		me.unlock_weapon(Data.index(s[2]))
 		me.kills = 7
 		me.deaths = 2
-		me.hp = 88.0
-		me.shield = 42.0
-		var spots := [
-			[Vector3(-3.5, 0.2, 7.5), 2.3, 1],
-			[Vector3(3.2, 0.2, 4.5), -2.0, 2],
-			[Vector3(-6.2, 0.2, 1.5), 1.0, 4],
-			[Vector3(5.5, 4.1, -15.5), 0.2, 5],
-		]
-		for i in mini(spots.size(), g.fighters.size() - 1):
+		for i in 2:
 			var b: Fighter = g.fighters[i + 1]
-			b.spawn_at(spots[i][0], spots[i][1])
-			b.set_weapon(spots[i][2])
-		g._emit_kill("NeonGhost", "RAZOR", "Helix-AR")
-		g._emit_kill("KIRA-9", "ZERO", "Hyper-Plasma")
-		g._spawn_tracer(Vector3(-3.2, 1.4, 7.2), Vector3(2.8, 1.3, 4.7), Color("ff2a85"), 4.0, 0.05)
-		g._spawn_tracer(Vector3(3.0, 1.4, 4.6), Vector3(-5.8, 1.3, 1.7), Color("00f0ff"), 4.0, 0.045)
-		g._spawn_tracer(me.eye_pos() + me.aim_dir() * 0.9 + Vector3(0.18, -0.12, 0), Vector3(-3.4, 1.35, 7.4), Color("44aaff"), 4.0, 0.04)
-		g.paused = true
-		await _snap("neon_sektor.jpg", 0.5)
+			b.spawn_at(s[5 + i], atan2(-(me.position - s[5 + i]).x, -(me.position - s[5 + i]).z) + 0.5 - i)
+			b.set_weapon(3 + i)
+		g._emit_kill("NeonGhost", "RAZOR", Data.weapon(s[2]).name)
+		await _snap(s[1], 0.9)
 
-		# 4. Dramatisches Titelbild (ohne HUD, weite Kino-Kamera in Neon-Sektor 07)
-		main.hud.hide()
-		main.controls.hide()
-		var hero_cam := Camera3D.new()
-		hero_cam.fov = 60.0
-		g.add_child(hero_cam)
-		hero_cam.look_at_from_position(Vector3(-9.5, 4.8, 15.2), Vector3(0.5, 2.0, -1.5))
-		hero_cam.make_current()
-		g._explode_fx(Vector3(-1.2, 1.3, 4.8), Color("ff4477"), 2.6)
-		await _snap("titel.jpg", 0.08)
-		hero_cam.queue_free()
-		main.hud.show()
-
-	# 5. Gun Game First-Person in Daten-Kern mit Rail-V8
-	Net.settings.mode = "gungame"
-	Net.settings.arena = 1
-	Net.settings.bots = 5
-	Net.start_match()
-	await _settle(0.6)
-	me = g.local_fighter
-	if me:
-		me.spawn_at(Vector3(0.0, 4.3, 17.0), 0.0)
-		me.pitch = -0.14
-		me.set_gungame_tier(5)  # Rail-V8 Railgun (Stufe 6/8)
-		me._apply_rotations()
-		me.kills = 5
-		me.deaths = 1
-		var spots2 := [
-			[Vector3(-4.5, 0.2, 5.0), 2.4],
-			[Vector3(4.8, 0.2, 2.5), -2.2],
-			[Vector3(0.0, 4.3, -15.0), 3.1],
-			[Vector3(-8.5, 0.2, -4.0), 1.0],
-		]
-		for i in mini(spots2.size(), g.fighters.size() - 1):
-			var b: Fighter = g.fighters[i + 1]
-			b.spawn_at(spots2[i][0], spots2[i][1])
-			b.set_gungame_tier(mini(i + 2, 6))
-		g._emit_kill("NeonGhost", "VEX-01", "Hyper-Plasma")
-		g.banner_event.emit("WAFFEN-UPGRADE (6/8)", "RAIL-V8", Ui.CYAN)
-		g._spawn_tracer(me.eye_pos() + me.aim_dir() * 1.0 + Vector3(0.16, -0.1, 0), Vector3(-4.4, 1.4, 5.0), Color("a6f9ff"), 4.0, 0.075)
-		g._spawn_tracer(Vector3(4.6, 1.4, 2.6), Vector3(-4.2, 1.2, 5.0), Color("33ffaa"), 4.0, 0.045)
-		g.paused = true
-		await _snap("daten_kern.jpg", 0.5)
+		if s[0] == 0:
+			# Titelbild ohne Anzeige aus der Kinokamera
+			main.hud.hide()
+			main.controls.hide()
+			me.view.hide()
+			var hero := Camera3D.new()
+			hero.fov = 60.0
+			g.add_child(hero)
+			hero.look_at_from_position(Vector3(-9.5, 4.8, 15.2), Vector3(0.5, 2.0, -1.5))
+			hero.make_current()
+			for i in 4:
+				g.fighters[i + 1].spawn_at([Vector3(-3.5, 0.2, 7.5), Vector3(3.2, 0.2, 4.5), Vector3(-6.2, 0.2, 1.5), Vector3(1.5, 0.2, 9.0)][i], [2.3, -2.0, 1.0, 0.4][i])
+			await _settle(0.4)
+			g._explode_fx(Vector3(-1.2, 1.3, 4.8), Color("ff4477"), 2.6)
+			await _snap("titel.jpg", 0.06)
+			hero.queue_free()
+			main.hud.show()
+			main.controls.show()
 
 	get_tree().quit(0)
+
+
+const SHOTS := [
+	[0, "neon_sektor.jpg", "rifle", Vector3(-11.5, 4.1, 16.5), Vector3(-2, 3.2, 2), Vector3(-6.5, 0.1, 6), Vector3(1.5, 0.1, 4)],
+	[1, "daten_kern.jpg", "railgun", Vector3(0, 4.3, 17), Vector3(0, 2.8, 4), Vector3(-2.5, 0.1, 5), Vector3(3.2, 0.1, 2.5)],
+	[2, "hafen.jpg", "shotgun", Vector3(-8, 0.1, 20), Vector3(4, 2.4, -4), Vector3(-5.0, 0.1, 13), Vector3(-1.5, 0.1, 10)],
+	[3, "ubahn.jpg", "smg", Vector3(-14, 0.1, 13), Vector3(8, 1.6, 9), Vector3(-7, 0.1, 12.0), Vector3(-3, 0.1, 10.5)],
+	[4, "nachtmarkt.jpg", "plasma", Vector3(-8, 0.1, 15), Vector3(-1, 2.2, 0), Vector3(-1.6, 0.1, 6), Vector3(3.0, 0.1, 3)],
+	[5, "skyline.jpg", "sniper", Vector3(-4, 0.1, 10), Vector3(4, 1.7, -10), Vector3(-2.5, 0.1, 3), Vector3(2.4, 0.1, 0)],
+]

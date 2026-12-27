@@ -6,6 +6,15 @@ signal ended(result: Dictionary)
 signal kill_event(killer: String, victim: String, weapon: String)
 signal banner_event(title: String, subtitle: String, color: Color)
 signal aborted
+signal hit_event(info: Dictionary)  # eigener Treffer: {victim, name, dmg, head, shield, broken, died, pos}
+signal hurt_event(amount: float, from: Vector3)
+
+const HEAD := 1
+const SHIELD := 2
+const BROKEN := 4
+const DIED := 8
+## Hülsen: Länge in Metern, Farbe
+const SHELLS := {"pistol": 0.016, "smg": 0.016, "shotgun": 0.034, "rifle": 0.024, "sniper": 0.044}
 
 var active := false
 var paused := false:
@@ -25,10 +34,9 @@ var fighters: Array[Fighter] = []
 var by_fid := {}
 var local_fighter: Fighter
 var _projectiles: Array[Dictionary] = []
-var _fx_nodes: Array[Dictionary] = []
+var fx: Fx
 var _sync_t := 0.0
-var _hit_marker_t := 0.0
-var _kill_marker_t := 0.0
+var _streak := 0
 var _over := false
 
 
@@ -51,6 +59,8 @@ func start(cfg: Dictionary) -> void:
 	arena = Arena.new()
 	add_child(arena)
 	arena.build(arena_idx, mode)
+	fx = Fx.new()
+	add_child(fx)
 
 	var my_peer := Net.my_id()
 	var roster: Array = cfg.get("roster", [])
@@ -61,7 +71,7 @@ func start(cfg: Dictionary) -> void:
 		Net.patience(false)
 	if controls:
 		controls.set_mouse_captured(true)
-	Sfx.start_music()
+	Sfx.start_music(arena_idx)
 
 
 func _spawn_fighter(entry: Dictionary, is_me: bool, spawn_i: int) -> Fighter:
@@ -100,7 +110,8 @@ func stop() -> void:
 	fighters.clear()
 	by_fid.clear()
 	_projectiles.clear()
-	_fx_nodes.clear()
+	fx = null
+	_streak = 0
 	for c in get_children():
 		c.queue_free()
 	arena = null
@@ -146,14 +157,6 @@ func me() -> Fighter:
 	return local_fighter
 
 
-func hit_marker_alpha() -> float:
-	return clampf(_hit_marker_t / 0.16, 0.0, 1.0)
-
-
-func kill_marker_alpha() -> float:
-	return clampf(_kill_marker_t / 0.35, 0.0, 1.0)
-
-
 func ranked_fighters() -> Array[Fighter]:
 	var list := fighters.duplicate()
 	list.sort_custom(func(a: Fighter, b: Fighter) -> bool:
@@ -168,28 +171,36 @@ func ranked_fighters() -> Array[Fighter]:
 func _physics_process(dt: float) -> void:
 	if not active or _over or (paused and not Net.online):
 		return
-	_hit_marker_t = maxf(0.0, _hit_marker_t - dt)
-	_kill_marker_t = maxf(0.0, _kill_marker_t - dt)
-	_step_fx(dt)
 
 	# Local player input
 	var local_cmd := {}
 	if is_instance_valid(local_fighter) and controls and not paused:
-		local_cmd = controls.read_frame(dt, local_fighter.ads)
+		local_cmd = controls.read_frame(dt, local_fighter.look_scale())
 		local_fighter.yaw = wrapf(local_fighter.yaw + local_cmd.look.x, -PI, PI)
 		local_fighter.pitch = clampf(local_fighter.pitch + local_cmd.look.y, -1.38, 1.38)
+		local_fighter.hold_down(local_cmd.look.y)
 		# Gentle controller aim-assist for handhelds like AYN Thor
 		if Controls.aim_assist and controls.device == "pad" and local_fighter.alive:
 			_apply_aim_assist(local_fighter, dt)
 		local_fighter.ads = bool(local_cmd.ads)
-		if mode == "dm":
+		if local_fighter.ads and local_fighter.has_scope() and int(local_cmd.weapon_step) != 0:
+			# Im Zielfernrohr stellt die Wechseltaste die Vergrößerung um
+			var z := posmod(local_fighter.zoom + 1, 2) if int(local_cmd.weapon_step) > 0 else 0
+			if z != local_fighter.zoom:
+				local_fighter.zoom = z
+				Sfx.play("zoom", -8.0)
+		elif mode == "dm":
 			if int(local_cmd.weapon_direct) >= 0 and int(local_cmd.weapon_direct) in local_fighter.unlocked_weapons:
 				local_fighter.set_weapon(int(local_cmd.weapon_direct))
 			elif int(local_cmd.weapon_step) != 0:
 				local_fighter.cycle_weapon(int(local_cmd.weapon_step))
 		if bool(local_cmd.reload):
 			local_fighter.start_reload()
+	if is_instance_valid(local_fighter):
 		local_fighter.update_local_visuals(dt)
+		Fighter.hide_names = local_fighter.scoped()
+		if not local_fighter.alive:
+			_streak = 0
 
 	if Net.is_host():
 		_host_step(dt, local_cmd)
@@ -201,13 +212,14 @@ func _apply_aim_assist(f: Fighter, dt: float) -> void:
 	var eye := f.eye_pos()
 	var fwd := f.aim_dir()
 	var best: Fighter = null
-	var best_dot := 0.991  # ~7.5 degree cone
+	var zoomed := f.cam.fov / 78.0 if is_instance_valid(f.cam) else 1.0
+	var best_dot := cos(deg_to_rad(7.5 * zoomed))  # Der Fangbereich bleibt auf dem Bildschirm gleich groß
 	for other in fighters:
 		if other == f or not other.alive:
 			continue
 		var to := (other.eye_pos() - Vector3(0, 0.25, 0)) - eye
 		var dist := to.length()
-		if dist > 42.0 or dist < 1.2:
+		if dist > (110.0 if f.has_scope() else 42.0) or dist < 1.2:
 			continue
 		var d := fwd.dot(to / dist)
 		if d > best_dot and _clear_line(eye, eye + to):
@@ -218,7 +230,7 @@ func _apply_aim_assist(f: Fighter, dt: float) -> void:
 		var want_yaw := atan2(-target_v.x, -target_v.z)
 		var flat := Vector2(target_v.x, target_v.z).length()
 		var want_pitch := clampf(atan2(target_v.y, maxf(0.1, flat)), -1.35, 1.35)
-		var strength := (4.8 if f.ads else 2.6) * dt
+		var strength := (2.8 if f.scoped() else (4.8 if f.ads else 2.6)) * dt
 		f.yaw = lerp_angle(f.yaw, want_yaw, clampf(strength, 0.0, 0.28))
 		f.pitch = lerpf(f.pitch, want_pitch, clampf(strength, 0.0, 0.28))
 
@@ -294,6 +306,13 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 		if want_reload:
 			f.start_reload()
 		f.step_movement(dt, mv, want_jump, want_dash, arena)
+		f.foe_t -= dt
+		if arena.deadly and f.global_position.y < -14.0:
+			var foe := f.last_foe if f.foe_t > 0.0 and is_instance_valid(f.last_foe) else f
+			_damage_fighter(f, foe, 999.0, "Absturz")
+			if _over:
+				return
+			continue
 
 		# Fire weapon
 		var w := f.weapon()
@@ -316,7 +335,7 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 		if not f.is_local:
 			f.update_remote_visuals(dt)
 
-	_step_projectiles(dt, space)
+	_step_projectiles(dt, space, true)
 
 	# Broadcast snapshots at 30 Hz
 	if Net.online:
@@ -351,6 +370,7 @@ func _client_step(dt: float, local_cmd: Dictionary) -> void:
 	for f in fighters:
 		if not f.is_local:
 			f.update_remote_visuals(dt)
+	_step_projectiles(dt, get_world_3d().direct_space_state, false)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
@@ -423,7 +443,7 @@ func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
 
 	var origin := shooter.eye_pos()
 	var base_dir := shooter.aim_dir()
-	var spread := float(w.ads_spread if shooter.ads else w.spread)
+	var spread := lerpf(float(w.spread), float(w.ads_spread), shooter.ads_t)
 	if shooter.is_bot:
 		spread += [0.055, 0.028, 0.010][diff]
 
@@ -435,34 +455,34 @@ func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
 			_rpc_spawn_projectile.rpc(pid, shooter.fid, shooter.weapon_idx, origin + dir * 0.85, dir)
 		return
 
-	# Hitscan (pistol, smg, shotgun pellets, rifle, railgun, blade slash)
+	# Strahlwaffen und Klinge. Jede Spur trägt mit, was sie getroffen hat: [Ziel, Art, Normale, Figur]
 	var tracers: Array = []
-	var hit_any := false
+	var hits := {}  # Figur -> [Schaden, Kopf, Ort]; Schrot zählt als ein Treffer
 	for i in int(w.pellets):
 		var dir := _spread_dir(base_dir, spread)
 		var end := origin + dir * float(w.range)
 		var query := PhysicsRayQueryParameters3D.create(origin, end, 3)
 		query.exclude = [shooter.get_rid()]
 		var res := space.intersect_ray(query)
-		var hit_pos := end
-		if not res.is_empty():
-			hit_pos = res.position
-			var col_obj: Variant = res.collider
-			if col_obj is Fighter and col_obj != shooter and col_obj.alive:
-				var dmg := float(w.damage)
-				# Headshot bonus
-				if hit_pos.y > col_obj.global_position.y + 1.48 and w.id != "blade":
-					dmg *= 1.4
-				hit_any = true
-				_damage_fighter(col_obj, shooter, dmg, str(w.name))
-		tracers.append([origin + dir * 0.55 + Vector3(0, -0.08, 0), hit_pos])
+		if res.is_empty():
+			tracers.append([end, 0, Vector3.ZERO, 0])
+			continue
+		var hit_pos: Vector3 = res.position
+		var col_obj: Variant = res.collider
+		if col_obj is Fighter and col_obj != shooter and col_obj.alive:
+			var head: bool = hit_pos.y > col_obj.global_position.y + 1.48 and w.id != "blade"
+			var h: Array = hits.get_or_add(col_obj, [0.0, false, hit_pos])
+			h[0] += float(w.damage) * (float(w.get("head", 1.4)) if head else 1.0)
+			h[1] = h[1] or head
+			tracers.append([hit_pos, 4 if head else (3 if col_obj.shield > 0.0 else 2), res.normal, col_obj.fid])
+		else:
+			tracers.append([hit_pos, 1, res.normal, 0])
 
 	_play_shot_fx(shooter.fid, shooter.weapon_idx, tracers)
 	if Net.online:
 		_rpc_shot_fx.rpc(shooter.fid, shooter.weapon_idx, tracers)
-	if hit_any and shooter.is_local:
-		_hit_marker_t = 0.16
-		Sfx.play("hit", -4.0, 0.04)
+	for victim: Fighter in hits:
+		_damage_fighter(victim, shooter, hits[victim][0], str(w.name), hits[victim][1], hits[victim][2])
 
 
 func _spread_dir(dir: Vector3, spread: float) -> Vector3:
@@ -478,21 +498,56 @@ func _spread_dir(dir: Vector3, spread: float) -> Vector3:
 
 
 func _spawn_projectile_fx(pid: int, owner_fid: int, wep_idx: int, pos: Vector3, dir: Vector3) -> void:
+	wep_idx = clampi(wep_idx, 0, Data.WEAPONS.size() - 1)
 	var w: Dictionary = Data.WEAPONS[wep_idx]
 	var shooter: Fighter = by_fid.get(owner_fid, null)
+	var from := pos
 	if shooter:
-		shooter.trigger_muzzle_fx(w.color)
-		_sound_at(str(w.sfx), pos, shooter.is_local)
-		if shooter.is_local:
-			Controls.rumble(45, 0.4, 0.55)
-	var mesh := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.22 if w.projectile == "rocket" else 0.14
-	sm.height = sm.radius * 2.0
-	mesh.mesh = sm
-	mesh.material_override = Arena.neon_mat(w.color, 4.2)
-	mesh.position = pos
-	add_child(mesh)
+		from = _muzzle_fx(shooter, w, dir)
+	var rocket: bool = w.projectile == "rocket"
+	var node := Node3D.new()
+	if DisplayServer.get_name() != "headless":
+		var core := MeshInstance3D.new()
+		var mesh: PrimitiveMesh
+		if rocket:
+			mesh = CylinderMesh.new()
+			mesh.top_radius = 0.02
+			mesh.bottom_radius = 0.05
+			mesh.height = 0.34
+			mesh.radial_segments = 8
+			core.rotation.x = -PI * 0.5
+			var steel := StandardMaterial3D.new()
+			steel.albedo_color = Color("3a3f48")
+			steel.metallic = 0.8
+			steel.roughness = 0.35
+			core.material_override = steel
+		else:
+			mesh = SphereMesh.new()
+			mesh.radius = 0.07
+			mesh.height = 0.14
+			mesh.radial_segments = 12
+			mesh.rings = 6
+			core.material_override = Arena.neon_mat(w.color.lerp(Color.WHITE, 0.5), 4.5)
+		core.mesh = mesh
+		node.add_child(core)
+		var glow := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(2, 2)
+		glow.mesh = q
+		glow.material_override = Fx.flash_mat(1)
+		glow.scale = Vector3.ONE * (0.3 if rocket else 0.34)
+		glow.position.z = 0.22 if rocket else 0.0
+		glow.set_instance_shader_parameter("tint", w.color)
+		glow.set_instance_shader_parameter("power", 2.6)
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(glow)
+		var lamp := OmniLight3D.new()
+		lamp.light_color = w.color
+		lamp.light_energy = 2.2
+		lamp.omni_range = 5.0
+		node.add_child(lamp)
+	add_child(node)
+	node.look_at_from_position(from, from + dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
 	_projectiles.append({
 		"id": pid,
 		"owner": owner_fid,
@@ -501,17 +556,20 @@ func _spawn_projectile_fx(pid: int, owner_fid: int, wep_idx: int, pos: Vector3, 
 		"dir": dir,
 		"speed": float(w.speed),
 		"life": 3.5,
-		"node": mesh,
+		"node": node,
+		"off": from - pos,  # sichtbar ab der Mündung, trifft aber genau dort, wo gezielt wurde
+		"trail": 0.0,
 	})
 
 
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_spawn_projectile(pid: int, owner_fid: int, wep_idx: int, pos: Vector3, dir: Vector3) -> void:
-	if active:
+	if active and dir.length_squared() > 0.5:
 		_spawn_projectile_fx(pid, owner_fid, wep_idx, pos, dir)
 
 
-func _step_projectiles(dt: float, space: PhysicsDirectSpaceState3D) -> void:
+## Geschosse fliegen lassen. Mitspieler sehen nur den Flug, Schaden und Explosion kommen vom Gastgeber.
+func _step_projectiles(dt: float, space: PhysicsDirectSpaceState3D, host: bool) -> void:
 	var i := _projectiles.size() - 1
 	while i >= 0:
 		var p: Dictionary = _projectiles[i]
@@ -525,69 +583,85 @@ func _step_projectiles(dt: float, space: PhysicsDirectSpaceState3D) -> void:
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty() or p.life <= 0.0:
 			var impact: Vector3 = hit.position if not hit.is_empty() else new_pos
-			var w: Dictionary = Data.WEAPONS[int(p.weapon)]
-			_explode_fx(impact, w.color, float(w.splash))
-			if Net.online:
-				_rpc_explode_fx.rpc(impact, int(p.weapon))
-			if owner:
-				var radius := float(w.splash)
-				var direct: Fighter = hit.collider if not hit.is_empty() and hit.collider is Fighter else null
-				if direct:
-					_damage_fighter(direct, owner, float(w.damage), str(w.name))
-				# Etwas vor der Wand messen, damit die Explosion nicht im Hindernis steckt
-				var center: Vector3 = impact + hit.normal * 0.12 if not hit.is_empty() else impact
-				for f in fighters:
-					if not f.alive or f == direct:
-						continue
-					var body := f.body_point(center)
-					var d := body.distance_to(center)
-					if d <= radius and (_clear_line(center, body) or _clear_line(center, f.eye_pos())):
-						var falloff := clampf(1.0 - (d / (radius * 1.15)), 0.25, 1.0)
-						var mult := 0.45 if f == owner else 1.0
-						if f != owner or d < radius * 0.65:
-							_damage_fighter(f, owner, float(w.damage) * falloff * mult, str(w.name))
+			if host:
+				_burst(p, impact, hit, owner)
 			if is_instance_valid(p.node):
 				p.node.queue_free()
 			_projectiles.remove_at(i)
 		else:
 			p.pos = new_pos
+			p.off = (p.off as Vector3).lerp(Vector3.ZERO, clampf(9.0 * dt, 0.0, 1.0))
 			if is_instance_valid(p.node):
-				p.node.position = new_pos
+				p.node.position = new_pos + p.off
+				p.trail -= dt
+				if p.trail <= 0.0:
+					p.trail = 0.022
+					var w: Dictionary = Data.WEAPONS[int(p.weapon)]
+					var at: Vector3 = p.node.position - p.dir * 0.2
+					if w.projectile == "rocket":
+						fx.sprite(1, at, Color(0.4, 0.42, 0.5), 0.1, 0.38, 0.7, 0.3, Vector3(0, 0.3, 0))
+						fx.sprite(1, at, w.color, 0.16, 0.05, 0.16, 2.4)
+					else:
+						fx.sprite(1, at, w.color, 0.17, 0.03, 0.24, 1.3)
 		i -= 1
 
 
-func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name: String) -> void:
+func _burst(p: Dictionary, impact: Vector3, hit: Dictionary, owner: Fighter) -> void:
+	var w: Dictionary = owner.arsenal[int(p.weapon)] if owner else Data.WEAPONS[int(p.weapon)]
+	_explode_fx(impact, w.color, float(w.splash))
+	if Net.online:
+		_rpc_explode_fx.rpc(impact, int(p.weapon), int(p.id))
+	if not owner:
+		return
+	var radius := float(w.splash)
+	var direct: Fighter = hit.collider if not hit.is_empty() and hit.collider is Fighter else null
+	if direct:
+		_damage_fighter(direct, owner, float(w.damage), str(w.name), false, impact)
+	# Etwas vor der Wand messen, damit die Explosion nicht im Hindernis steckt
+	var center: Vector3 = impact + hit.normal * 0.12 if not hit.is_empty() else impact
+	for f in fighters:
+		if not f.alive or f == direct:
+			continue
+		var body := f.body_point(center)
+		var d := body.distance_to(center)
+		if d <= radius and (_clear_line(center, body) or _clear_line(center, f.eye_pos())):
+			var falloff := clampf(1.0 - (d / (radius * 1.15)), 0.25, 1.0)
+			var mult := 0.45 if f == owner else 1.0
+			if f != owner or d < radius * 0.65:
+				_damage_fighter(f, owner, float(w.damage) * falloff * mult, str(w.name), false, f.body_point(center))
+
+
+func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name: String, head := false, pos := Vector3.INF) -> void:
 	if not victim.alive or _over:
 		return
+	var had_shield := victim.shield > 0.0
 	var died := victim.take_damage(amount)
-	if Net.online and attacker and attacker.peer > 1:
-		_rpc_hit_confirm.rpc_id(attacker.peer, died)
+	if not pos.is_finite():
+		pos = victim.body_point(victim.eye_pos())
+	var source := attacker.global_position if attacker else victim.global_position
+	if attacker and attacker != victim:
+		victim.last_foe = attacker
+		victim.foe_t = 6.0
+		var flags := (HEAD if head else 0) | (SHIELD if had_shield else 0) | (BROKEN if had_shield and victim.shield <= 0.0 else 0) | (DIED if died else 0)
+		if died and head:
+			attacker.heads += 1
+		if attacker.is_local:
+			_show_hit(victim.fid, amount, flags, pos)
+		elif Net.online and attacker.peer > 1:
+			_rpc_hit_confirm.rpc_id(attacker.peer, victim.fid, amount, flags, pos)
 	if victim.is_local:
-		Sfx.play("hurt", -2.0)
-		Controls.rumble(75, 0.5, 0.85)
+		_show_hurt(amount, source)
 	elif Net.online and victim.peer > 1:
-		_rpc_hurt.rpc_id(victim.peer)
+		_rpc_hurt.rpc_id(victim.peer, amount, source)
 
 	if died:
-		_explode_fx(victim.global_position + Vector3(0, 1.0, 0), Data.SKINS[victim.skin_idx].visor, 2.2)
+		var push := (victim.global_position - source).normalized()
+		_death_fx(victim, push, amount / 60.0)
 		if Net.online:
-			_rpc_death_fx.rpc(victim.fid, victim.global_position + Vector3(0, 1.0, 0))
+			_rpc_death_fx.rpc(victim.fid, push, amount / 60.0)
 		if attacker and attacker != victim:
 			attacker.kills += 1
 			attacker.streak += 1
-			if attacker.is_local:
-				_kill_marker_t = 0.35
-				Sfx.play("kill", -2.0, 0.0)
-				Controls.rumble(90, 0.7, 0.9)
-				var st_text := ""
-				if attacker.streak == 2:
-					st_text = "DOPPEL-KILL!"
-				elif attacker.streak == 3:
-					st_text = "TRIPLE-KILL!"
-				elif attacker.streak >= 4:
-					st_text = "CYBER-DOMINANZ (%dx)!" % attacker.streak
-				if not st_text.is_empty():
-					banner_event.emit(st_text, "+1 ELIMINIERUNG", Ui.MAGENTA)
 			_emit_kill(attacker.pname, victim.pname, wep_name)
 			if Net.online:
 				_rpc_kill_feed.rpc(attacker.pname, victim.pname, wep_name)
@@ -616,7 +690,7 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 
 func _pickup_note(kind: String) -> void:
 	Sfx.play("pickup", -2.0)
-	var label := "+45 HP" if kind == "health" else ("+SCHILD VOLL" if kind == "shield" else ("RAIL-V8 AUFGENOMMEN!" if kind == "railgun" else "HYDRA-RL AUFGENOMMEN!"))
+	var label := "+45 HP" if kind == "health" else ("+SCHILD VOLL" if kind == "shield" else "%s AUFGENOMMEN!" % str(Data.weapon(kind).name).to_upper())
 	banner_event.emit("PICKUP", label, Ui.GREEN)
 
 
@@ -625,10 +699,8 @@ func _pickup_note(kind: String) -> void:
 func _rpc_got_pickup(kind: String) -> void:
 	if not active or not is_instance_valid(local_fighter):
 		return
-	if kind == "railgun":
-		local_fighter.unlock_weapon(5)
-	elif kind == "rocket":
-		local_fighter.unlock_weapon(6)
+	if kind in ["railgun", "rocket"]:
+		local_fighter.unlock_weapon(Data.index(kind))
 	_pickup_note(kind)
 
 
@@ -643,13 +715,9 @@ func _apply_pickup(f: Fighter, p: Dictionary) -> void:
 			if f.shield < Fighter.MAX_SHIELD:
 				f.shield = Fighter.MAX_SHIELD
 				used = true
-		"railgun":
+		"railgun", "rocket":
 			if mode == "dm":
-				f.unlock_weapon(5)
-				used = true
-		"rocket":
-			if mode == "dm":
-				f.unlock_weapon(6)
+				f.unlock_weapon(Data.index(str(p.kind)))
 				used = true
 	if not used:
 		return
@@ -676,23 +744,57 @@ func _rpc_respawn(f_id: int, pos: Vector3, yaw: float) -> void:
 		f.spawn_at(pos, yaw)
 
 
-@rpc("authority", "call_remote", "unreliable")
-func _rpc_hit_confirm(killed: bool) -> void:
-	_hit_marker_t = 0.16
-	if killed:
-		_kill_marker_t = 0.35
-		Sfx.play("kill", -2.0, 0.0)
-		Controls.rumble(85, 0.7, 0.9)
+@rpc("authority", "call_remote", "reliable")
+func _rpc_hit_confirm(victim_fid: int, amount: float, flags: int, pos: Vector3) -> void:
+	if active:
+		if flags & DIED and flags & HEAD and local_fighter:
+			local_fighter.heads += 1
+		_show_hit(victim_fid, amount, flags, pos)
+
+
+## Rückmeldung für den Schützen: Zahl, Trefferkreuz, Klang und Vibration je nach Art des Treffers
+func _show_hit(victim_fid: int, amount: float, flags: int, pos: Vector3) -> void:
+	var victim: Fighter = by_fid.get(victim_fid, null)
+	var died := bool(flags & DIED)
+	var head := bool(flags & HEAD)
+	hit_event.emit({"victim": victim_fid, "name": victim.pname if victim else "", "dmg": amount, "head": head, "shield": bool(flags & SHIELD), "broken": bool(flags & BROKEN), "died": died, "pos": pos})
+	if head:
+		Sfx.play("headshot", -3.0, 0.03)
+	elif flags & SHIELD:
+		Sfx.play("hit_shield", -5.0, 0.05)
 	else:
-		Sfx.play("hit", -4.0, 0.04)
+		Sfx.play("hit", -4.0, 0.05)
+	if flags & BROKEN and not died:
+		Sfx.play("shield_break", -5.0, 0.03)
+	if not died:
+		Controls.rumble(30, 0.35, 0.0)
+		return
+	Sfx.play("kill", -2.0, 0.0)
+	Controls.rumble(110, 0.8, 0.9)
+	_streak += 1
+	if _streak >= 2:
+		var t: String = ["DOPPEL-KILL", "TRIPLE-KILL"][_streak - 2] if _streak < 4 else "CYBER-DOMINANZ  %d×" % _streak
+		banner_event.emit(t, "", Ui.MAGENTA)
+		Sfx.play("streak", -5.0, 0.0)
 
 
-@rpc("authority", "call_remote", "unreliable")
-func _rpc_hurt() -> void:
-	if local_fighter:
-		local_fighter.hurt_flash = 1.0
-	Sfx.play("hurt", -2.0)
-	Controls.rumble(75, 0.5, 0.85)
+@rpc("authority", "call_remote", "reliable")
+func _rpc_hurt(amount: float, from: Vector3) -> void:
+	if active:
+		_show_hurt(amount, from)
+
+
+func _show_hurt(amount: float, from: Vector3) -> void:
+	if not is_instance_valid(local_fighter):
+		return
+	var me_ := local_fighter
+	me_.hurt_flash = 1.0
+	var to := Basis(Vector3.UP, me_.yaw).inverse() * (from - me_.global_position)
+	var force := clampf(amount / 34.0, 0.25, 1.6)
+	me_.jolt(Vector2(to.x, to.z).normalized() if Vector2(to.x, to.z).length() > 0.3 else Vector2(0, 1), force)
+	hurt_event.emit(amount, from)
+	Sfx.play("hurt_shield" if me_.shield > 0.0 else "hurt", -3.0)
+	Controls.rumble(int(60 + amount), clampf(0.3 + force * 0.4, 0.0, 1.0), clampf(0.4 + force * 0.4, 0.0, 1.0))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -718,132 +820,110 @@ func _rpc_shot_fx(shooter_fid: int, wep_idx: int, tracers: Array) -> void:
 		_play_shot_fx(shooter_fid, wep_idx, tracers)
 
 
+## Mündungsfeuer, Rückstoß, Knall und Hülse; liefert den sichtbaren Mündungspunkt
+func _muzzle_fx(shooter: Fighter, w: Dictionary, dir: Vector3) -> Vector3:
+	var kick := float(w.recoil)
+	var at := shooter.muzzle_point()
+	shooter.trigger_muzzle_fx(w.color)
+	_sound_at(str(w.sfx), at, shooter.is_local)
+	if shooter.is_local:
+		Controls.rumble(int(28 + kick * 900.0), clampf(0.25 + kick * 4.0, 0.0, 1.0), clampf(0.3 + kick * 5.5, 0.0, 1.0))
+	if w.id == "blade":
+		return at
+	if shooter.is_local:
+		fx.sprite(1, at + dir * 0.15, Color(0.42, 0.44, 0.52), 0.03, 0.12 + kick * 1.4, 0.45, 0.13, dir * 1.2 + shooter.velocity + Vector3(0, 0.3, 0))
+	else:
+		fx.muzzle(at, dir, w.color, kick)
+	if SHELLS.has(w.id):
+		var side := Basis(Vector3.UP, shooter.yaw)
+		fx.shell(shooter.eject_point(), side * Vector3(randf_range(1.6, 2.6), randf_range(1.4, 2.4), randf_range(-0.3, 0.6)) + shooter.velocity * 0.7, SHELLS[w.id], Color.WHITE)
+	return at
+
+
 func _play_shot_fx(shooter_fid: int, wep_idx: int, tracers: Array) -> void:
 	var w: Dictionary = Data.WEAPONS[clampi(wep_idx, 0, Data.WEAPONS.size() - 1)]
 	var shooter: Fighter = by_fid.get(shooter_fid, null)
-	var pos := shooter.eye_pos() if shooter else Vector3.ZERO
-	if shooter:
-		shooter.trigger_muzzle_fx(w.color)
-		if shooter.is_local:
-			Controls.rumble(30 if w.auto else 55, 0.3, 0.5)
-	_sound_at(str(w.sfx), pos, shooter != null and shooter.is_local)
+	if not shooter or tracers.is_empty():
+		return
+	var dir := ((tracers[0][0] as Vector3) - shooter.eye_pos()).normalized()
+	var from := _muzzle_fx(shooter, w, dir)
+	var many := tracers.size() > 1
+	var force := clampf(float(w.recoil) * 14.0, 0.45, 1.9) * (0.5 if many else 1.0)
+	var beam: bool = w.id in ["sniper", "railgun"]
+	var near := 99.0
 	for seg: Array in tracers:
-		_spawn_tracer(seg[0], seg[1], w.color, 0.14 if w.id == "railgun" else 0.07, 0.065 if w.id == "railgun" else 0.025)
-
-
-func _spawn_tracer(from: Vector3, to: Vector3, col: Color, life: float, thickness: float) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var diff_v := to - from
-	var length := diff_v.length()
-	if length < 0.2:
-		return
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(thickness, thickness, length)
-	mi.mesh = bm
-	mi.material_override = Arena.neon_mat(col, 4.0)
-	add_child(mi)
-	mi.global_position = (from + to) * 0.5
-	mi.look_at(to, Vector3.UP if absf(diff_v.normalized().y) < 0.98 else Vector3.RIGHT)
-	_fx_nodes.append({"node": mi, "t": life, "max": life, "grow": false})
-
-
-@rpc("authority", "call_remote", "unreliable")
-func _rpc_explode_fx(pos: Vector3, wep_idx: int) -> void:
-	if active:
-		var w: Dictionary = Data.WEAPONS[clampi(wep_idx, 0, Data.WEAPONS.size() - 1)]
-		_explode_fx(pos, w.color, float(w.splash))
+		var to: Vector3 = seg[0]
+		var way := (to - from).normalized()
+		if w.id != "blade":
+			fx.tracer(from, to, w.color, beam, 0.045 if w.id == "railgun" else (0.02 if beam else (0.011 if many else 0.016)))
+		match int(seg[1]):
+			1:
+				fx.impact(to, seg[2], w.color, force)
+			2, 3, 4:
+				var v: Fighter = by_fid.get(int(seg[3]), null)
+				fx.body_hit(to, way, int(seg[1]) == 3, int(seg[1]) == 4, w.color)
+				if v and is_instance_valid(v.body_mesh):
+					v.body_mesh.hurt(Color("5fd4ff") if int(seg[1]) == 3 else Color("ff6a4a"), -way, force * 0.35)
+		if not shooter.is_local and is_instance_valid(local_fighter):
+			near = minf(near, Geometry3D.get_closest_point_to_segment(local_fighter.eye_pos(), from, to).distance_to(local_fighter.eye_pos()))
+	if int(tracers[0][1]) == 1:
+		Sfx.play_3d("impact", tracers[0][0], -4.0)
+	elif int(tracers[0][1]) > 1 and not shooter.is_local:
+		Sfx.play_3d("hit", tracers[0][0], -6.0)
+	if near < 1.7 and w.id != "blade" and local_fighter.alive:
+		Sfx.play("whiz", -9.0, 0.15)
 
 
 @rpc("authority", "call_remote", "unreliable")
-func _rpc_death_fx(f_id: int, pos: Vector3) -> void:
-	if active:
-		var f: Fighter = by_fid.get(f_id, null)
-		var col: Color = Data.SKINS[f.skin_idx].visor if f else Ui.MAGENTA
-		_explode_fx(pos, col, 2.2)
+func _rpc_explode_fx(pos: Vector3, wep_idx: int, pid: int) -> void:
+	if not active:
+		return
+	var w: Dictionary = Data.WEAPONS[clampi(wep_idx, 0, Data.WEAPONS.size() - 1)]
+	_explode_fx(pos, w.color, float(w.splash))
+	for i in _projectiles.size():
+		if int(_projectiles[i].id) == pid:
+			if is_instance_valid(_projectiles[i].node):
+				_projectiles[i].node.queue_free()
+			_projectiles.remove_at(i)
+			break
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_death_fx(f_id: int, push: Vector3, force: float) -> void:
+	var f: Fighter = by_fid.get(f_id, null)
+	if active and f:
+		_death_fx(f, push, force)
+
+
+func _death_fx(f: Fighter, push: Vector3, force: float) -> void:
+	var at := f.global_position + Vector3(0, 1.1, 0)
+	var col: Color = Data.SKINS[f.skin_idx].visor
+	_sound_at("death", at, f.is_local)
+	fx.fall(f, push, force)
+	fx.sparks(at, push + Vector3(0, 0.4, 0), col, 22, 8.0, 0.8, 0.7)
+	fx.sprite(2, at, col, 0.2, 1.3, 0.3, 1.5)
+	fx.light(at, col, 4.0, 6.0, 0.25)
 
 
 func _explode_fx(pos: Vector3, col: Color, radius: float) -> void:
-	_sound_at("explosion", pos, false)
-	if DisplayServer.get_name() == "headless":
-		return
-	var root := Node3D.new()
-	root.position = pos
-	add_child(root)
-	# Expanding shockwave ring + bright core flash + flying sparks (realistic VFX instead of solid ball)
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = maxf(0.35, radius * 0.22)
-	tm.outer_radius = maxf(0.45, radius * 0.28)
-	ring.mesh = tm
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color(col, 0.75)
-	rmat.emission_enabled = true
-	rmat.emission = col
-	rmat.emission_energy_multiplier = 3.2
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring.material_override = rmat
-	root.add_child(ring)
-
-	var core := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = maxf(0.18, radius * 0.14)
-	sm.height = sm.radius * 2.0
-	core.mesh = sm
-	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = Color(1.0, 0.92, 0.75, 0.8)
-	cmat.emission_enabled = true
-	cmat.emission = col.lerp(Color("ffe8b8"), 0.55)
-	cmat.emission_energy_multiplier = 4.2
-	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	core.material_override = cmat
-	root.add_child(core)
-
-	var light := OmniLight3D.new()
-	light.light_color = col
-	light.light_energy = 4.5
-	light.omni_range = maxf(6.0, radius * 2.5)
-	root.add_child(light)
-
-	for i in 8:
-		var sp := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.05, 0.05, 0.48)
-		sp.mesh = bm
-		sp.material_override = Arena.neon_mat(col.lerp(Color("ffdd99"), 0.45), 3.8)
-		var dir := Vector3(randf_range(-1, 1), randf_range(0.1, 1.0), randf_range(-1, 1)).normalized()
-		sp.position = dir * randf_range(0.3, maxf(0.6, radius * 0.45))
-		sp.look_at_from_position(sp.position, sp.position + dir)
-		root.add_child(sp)
-
-	_fx_nodes.append({"node": root, "t": 0.28, "max": 0.28, "grow": true})
-
-
-func _step_fx(dt: float) -> void:
-	var i := _fx_nodes.size() - 1
-	while i >= 0:
-		var fx: Dictionary = _fx_nodes[i]
-		fx.t -= dt
-		if fx.t <= 0.0 or not is_instance_valid(fx.node):
-			if is_instance_valid(fx.node):
-				fx.node.queue_free()
-			_fx_nodes.remove_at(i)
-		else:
-			var frac: float = fx.t / fx.max
-			if fx.grow:
-				var s := lerpf(2.3, 0.6, frac)
-				fx.node.scale = Vector3(s, s, s)
-			else:
-				fx.node.scale = Vector3(frac, frac, 1.0)
-		i -= 1
+	_sound_at("explosion" if radius > 3.0 else "plasma_hit", pos, false)
+	fx.explosion(pos, col, radius)
+	for f in fighters:
+		if not f.alive:
+			continue
+		var d := f.body_point(pos).distance_to(pos)
+		if f.is_local:
+			if d < radius * 2.6:
+				f.jolt(Vector2(randf_range(-0.5, 0.5), 0.6), (1.0 - d / (radius * 2.6)) * radius * 0.4)
+		elif d < radius and is_instance_valid(f.body_mesh):
+			f.body_mesh.hurt(col, pos - f.global_position, 0.4)
 
 
 func _sound_at(sfx_name: String, pos: Vector3, is_me: bool) -> void:
-	if is_me or not is_instance_valid(local_fighter):
-		Sfx.play(sfx_name, -3.0 if is_me else -8.0)
+	if is_me:
+		Sfx.play(sfx_name, -4.0, 0.035)
 	else:
-		Sfx.play_3d(sfx_name, pos, local_fighter.global_position, -3.0)
+		Sfx.play_3d(sfx_name, pos, 0.0)
 
 
 func _pick_spawn(for_fighter: Fighter) -> Dictionary:
@@ -873,6 +953,7 @@ func _finish_match(forced_winner: Fighter = null) -> void:
 			"fid": f.fid,
 			"name": f.pname,
 			"kills": f.kills,
+			"heads": f.heads,
 			"deaths": f.deaths,
 			"gg_tier": mini(f.gg_tier, Data.WEAPONS.size()),
 			"is_bot": f.is_bot,
@@ -899,7 +980,7 @@ func _emit_over(res: Dictionary) -> void:
 		return
 	_over = true
 	Net.in_match = false
-	Sfx.play("win", -2.0, 0.0)
+	Sfx.play("win", -3.0, 0.0)
 	if controls:
 		controls.set_mouse_captured(false)
 	ended.emit(res)

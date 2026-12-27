@@ -72,7 +72,7 @@ func _host() -> void:
 	if c and t > 11.2 and t < 14.0 and (seen.is_empty() or seen[-1] != c.weapon_idx):
 		seen.append(c.weapon_idx)
 	if once(14.0):
-		check.call(seen == [5, 0, 5, 0], "Waffenwechsel des Mitspielers kommen samt Rail-V8 beim Gastgeber an %s" % [seen])
+		check.call(seen == [Data.index("railgun"), 0, Data.index("railgun"), 0], "Waffenwechsel des Mitspielers kommen samt Rail-V8 beim Gastgeber an %s" % [seen])
 	if c and t > 14.0 and t < 16.6:
 		if last_ammo >= 0 and c.ammo[0] < last_ammo:
 			shots += 1
@@ -117,12 +117,12 @@ func _client() -> void:
 		main.controls._dash_queued = true
 		count += 1
 	if once(12.4):
-		check.call(5 in me.unlocked_weapons, "Mitspieler hat die Rail-V8 freigeschaltet")
+		check.call(Data.index("railgun") in me.unlocked_weapons, "Mitspieler hat die Rail-V8 freigeschaltet")
 		main.controls._weapon_direct = 0
 	if once(12.6):
-		main.controls._weapon_direct = 5
+		main.controls._weapon_direct = Data.index("railgun")
 	if once(12.9):
-		check.call(me.weapon_idx == 5, "Mitspieler kann die Rail-V8 auswählen")
+		check.call(me.weapon_idx == Data.index("railgun"), "Mitspieler kann die Rail-V8 auswählen")
 	if once(13.3):
 		main.controls._weapon_direct = 0
 	if once(14.5):

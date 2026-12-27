@@ -12,17 +12,25 @@ Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chr
 
 | | |
 |---|---|
-| ![Deathmatch in Neon-Sektor 07](docs/neon_sektor.jpg) | ![Gun Game im Daten-Kern](docs/daten_kern.jpg) |
-| ![Hauptmenü mit 3D-Runner-Bühne](docs/menue.jpg) | ![Netzwerk-Lobby mit Chat und UPnP](docs/lobby.jpg) |
+| ![Neon-Sektor 07](docs/neon_sektor.jpg) | ![Daten-Kern](docs/daten_kern.jpg) |
+| ![Containerhafen](docs/hafen.jpg) | ![U-Bahnhof Null](docs/ubahn.jpg) |
+| ![Nachtmarkt](docs/nachtmarkt.jpg) | ![Skyline 88](docs/skyline.jpg) |
+| ![Waffenschmiede mit Lacken, Visieren und Modulen](docs/schmiede.jpg) | ![Netzwerk-Lobby mit Chat und UPnP](docs/lobby.jpg) |
 
 ## Features
 
 - **Zwei klassische Arena-Modi:**
   - **Deathmatch:** Jeder gegen jeden mit 5 Startwaffen, schweren Arena-Pickups (*Rail-V8* & *Hydra-RL*), Medkits, Schildzellen, Kill-Limit (10 / 15 / 25) und Zeitlimit (3 / 5 / 8 Min.).
-  - **Gun Game (Waffenleiter):** Alle starten mit der *Chrome-9*. Jeder Abschuss schaltet sofort die nächste der 8 Cyberpunk-Waffen frei — wer mit der letzten (*Overdrive-Klinge*) eliminiert, gewinnt sofort.
-- **Zwei mehrstöckige Cyberpunk-Arenen:**
-  - **Neon-Sektor 07:** Dachplattformen, zentraler Holoturm mit rotierenden Ringen, Rampen, 4 Sprungfelder und Hochhaus-Skyline.
-  - **Daten-Kern:** Symmetrischer Server-Reaktor mit engen CQB-Gängen, erhöhten Scharfschützen-Brücken und Sprungfeldern.
+  - **Gun Game (Waffenleiter):** Alle starten mit der *Chrome-9*. Jeder Abschuss schaltet sofort die nächste der 9 Cyberpunk-Waffen frei — wer mit der letzten (*Overdrive-Klinge*) eliminiert, gewinnt sofort.
+- **Sechs Arenen:**
+  - **Neon-Sektor 07:** Dachplattformen, Holoturm, Rampen und vier Sprungfelder im Regen.
+  - **Daten-Kern:** Server-Reaktor mit engen Gängen und erhöhten Brücken.
+  - **Containerhafen:** Lange Sichtlinien zwischen gestapelten Containern unter der Kranbrücke, ideal für den Sniper.
+  - **U-Bahnhof Null:** Bahnsteige, begehbare Züge und Galerien unter der Erde.
+  - **Nachtmarkt:** Enge Gassen mit Ständen, Schaufenstern und Dachstegen.
+  - **Skyline 88:** Hochhausdächer mit Stegen. Wer daneben tritt, stürzt ab.
+- **XP, Waffenschmiede und Sticker:** Jedes Match bringt XP und neue Stufen. In der Waffenschmiede bekommt jede Waffe Lack, Leuchtfarbe, Visier (Kimme und Korn, Mini- oder Holo-Visier) und ein Modul, das immer einen Vorteil gegen einen Nachteil tauscht. Die eigene Figur lässt sich mit bis zu acht Stickern bekleben, die auch Mitspieler sehen.
+- **Wuchtiges Schussgefühl:** Roboterhände, die jede Waffe wirklich umgreifen, sauberer Rückstoß, Trefferkreuz, Schadenszahlen, Hülsen, Funken und Rumble. Der Sniper hat ein digitales Zielfernrohr mit zwei Vergrößerungen.
 - **Plattformübergreifender Multiplayer (Windows ↔ Android):**
   - Bis zu **8 Spieler** (Menschen, KI-Bots oder gemischt)
   - **Heimnetz-Suche (LAN):** Automatische Erkennung per UDP-Broadcast & Subnetz-Scan
@@ -33,7 +41,7 @@ Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chr
   - Touch-Buttons blenden sich automatisch aus, sobald eine physische Taste oder ein Stick genutzt wird
   - Automatische GPU-Qualitätswahl (Adreno 730+ startet auf *Hoch*) und dynamische 3D-Skalierung für stabile 60 FPS
 - **In-Game-Updater:** Prüft automatisch neue GitHub-Releases, lädt stückweise mit **SHA-256-Prüfung** herunter und aktualisiert sich unter Windows selbst bzw. startet unter Android direkt den System-Installer.
-- **6 Cyber-Runner-Skins** mit drei Kopfformen und echten Lauf-, Steh- und Sprungbewegungen, Live-3D-Vorschau im Menü & Lobby sowie **prozeduraler Synthwave-Soundtrack** und Waffen-SFX.
+- **6 Cyber-Runner-Skins** mit drei Kopfformen und echten Lauf-, Steh- und Sprungbewegungen, Live-3D-Vorschau im Menü und in der Lobby, dazu **vier Cyberpunk-Musikstücke** und Geräusche aus echten Aufnahmen.
 
 ## Waffenarsenal (Gun-Game-Leiter)
 
@@ -44,9 +52,10 @@ Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chr
 | 3 | **Kinetik-12** | Schrotflinte | 7 Projektile pro Schuss, verheerend im Nahkampf |
 | 4 | **Helix-AR** | Sturmgewehr | Ausgewogenes Allround-Gewehr mit engem ADS-Visier |
 | 5 | **Hyper-Plasma** | Plasmakarabiner | Leuchtende Energiekugeln mit Flächenschaden |
-| 6 | **Rail-V8** | Railgun | Sofortiger Hochenergie-Strahl mit hoher Durchschlagskraft |
-| 7 | **Hydra-RL** | Raketenwerfer | Explosive Cyber-Raketen mit großem Explosionsradius |
-| 8 | **Overdrive-Klinge** | Cyber-Klinge *(Finale)* | Bewegungsboost + Kurzstrecken-Energiehieb — Sieg bei Abschuss |
+| 6 | **Apex-09** | Scharfschützengewehr | Zielfernrohr mit 6× und 12×, Kopftreffer schalten sofort aus |
+| 7 | **Rail-V8** | Railgun | Sofortiger Hochenergie-Strahl mit hoher Durchschlagskraft |
+| 8 | **Hydra-RL** | Raketenwerfer | Explosive Cyber-Raketen mit großem Explosionsradius |
+| 9 | **Overdrive-Klinge** | Cyber-Klinge *(Finale)* | Bewegungsboost + Kurzstrecken-Energiehieb — Sieg bei Abschuss |
 
 ## Steuerung
 
@@ -59,7 +68,8 @@ Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chr
 | Springen | `A` oder `LB` (`L1`) | Leertaste |
 | Cyber-Dash | `B` oder `L3` | `Umschalt` (`Shift`) |
 | Nachladen | `X` | `R` |
-| Waffe wechseln *(Deathmatch)* | `RB` (`R1`) oder `Y` | `1`–`7`, `Q` oder Mausrad |
+| Waffe wechseln *(Deathmatch)* | `RB` (`R1`) oder `Y` | `1`–`9`, `Q` oder Mausrad |
+| Vergrößerung im Zielfernrohr | `RB` (`R1`) oder `Y` | `Q` oder Mausrad |
 | Scoreboard | `Select` (`Back`) | `Tab` |
 | Chat / Schnellnachrichten | Steuerkreuz runter | `T` |
 | Pause / Vollbild | `Start` | `Esc` / `F11` |
@@ -84,13 +94,15 @@ Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chr
 
 ## Selbst bauen & testen
 
-Gebaut mit **Godot 4.7.2** (Jolt Physics, Vulkan Forward+ / Mobile) und **Blender 5.2.3**. Alle 3D-Modelle, CC0-PBR-Texturen, Oberflächen und Synthwave-Sounds sind direkt im Repository enthalten; Urheber und Lizenzen (CC0 und CC BY 4.0) stehen in [QUELLEN.md](QUELLEN.md).
+Gebaut mit **Godot 4.7.2** (Jolt Physics, Vulkan Forward+ / Mobile) und **Blender 5.2.3**. Alle 3D-Modelle, CC0-PBR-Texturen, Oberflächen, Geräusche und Musikstücke sind direkt im Repository enthalten; Urheber und Lizenzen stehen in [QUELLEN.md](QUELLEN.md).
 
 ```bash
-python tools/make_assets.py                                  # Icons & prozedurale Audio-Assets erzeugen
+python tools/make_assets.py                                  # Icons erzeugen
 blender -b --factory-startup -P tools/blender/build_assets.py # Umgebungsmodelle bauen
 blender -b -Y --factory-startup -P tools/blender/figur_aufbereiten.py -- SOLDATEN BEWEGUNGEN.glb assets # Figur, Bewegungen und Skins (siehe QUELLEN.md)
-blender -b --factory-startup -P tools/blender/waffen_aufbereiten.py -- VORLAGEN assets/models # Waffen aus den Vorlagen (siehe QUELLEN.md)
+blender -b --factory-startup -P tools/blender/waffen_bauen.py -- assets/models rifle # Eine Waffe bauen und Texturen backen
+blender -b --factory-startup -P tools/blender/haende_bauen.py -- assets/models # Hände, die jede Waffe umgreifen
+python tools/klang.py QUELLORDNER                            # Geräusche und Musik mischen (siehe QUELLEN.md)
 tools/build.sh 0.2.0                                         # Windows-ZIP und Android-APK nach build/ bauen
 godot --headless --fixed-fps 60 --path . -- --test=all       # Automatisierte Unit-, Regel-, Deathmatch- & Gun-Game-Tests
 tests/zuzweit.sh                                             # Netzwerkspiel mit zwei Programmen auf einem Rechner

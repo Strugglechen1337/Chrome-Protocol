@@ -3,7 +3,16 @@
 ## Unveröffentlicht
 
 - **Neue Spielfiguren:** Gepanzerte Cyborgs mit echten Texturen, drei Kopfformen und sechs Skins. Sie laufen, springen und zielen jetzt mit richtigen Bewegungen, die Beine folgen der Laufrichtung und beide Hände halten die Waffe.
-- **Neue Waffenmodelle:** Alle acht Waffen haben detaillierte Modelle mit Visier, Griffstruktur und Leuchtteilen in ihrer Schussfarbe (Urheber in QUELLEN.md).
+- **Neue Waffen:** Pistole, Maschinenpistole, Schrotflinte, Sturmgewehr, Plasmakarabiner, Railgun und Raketenwerfer sind komplett neu gebaut, mit beweglichem Verschluss, Magazin und fein ausgearbeiteten Oberflächen.
+- **Scharfschützengewehr Apex-09:** Neue Waffe mit digitalem Zielfernrohr, 6- und 12-facher Vergrößerung. Kopftreffer schalten sofort aus. Auch die Rail-V8 hat jetzt ein Zielfernrohr.
+- **Haltung und Rückstoß:** Roboterhände umgreifen jede Waffe wirklich, der Finger drückt den Abzug, beim Nachladen greift die Hand zum Magazin. Der Rückstoß schlägt hart und kommt ohne Zittern zur Ruhe; das Fadenkreuz zeigt immer dorthin, wo der nächste Schuss landet.
+- **Treffer-Feedback:** Trefferkreuz, Schadenszahlen, Hinweis auf die Richtung des Angreifers, Funken, Einschusslöcher, Hülsen, Mündungsfeuer und Rumble.
+- **Kimme und Korn, Mini- und Holo-Visier:** Fünf Waffen bekommen das Visier deiner Wahl.
+- **XP und Stufen:** Kills, Kopftreffer und beendete Matches bringen XP und schalten Neues frei.
+- **Waffenschmiede:** Lacke, Leuchtfarben, Visiere und Module für jede Waffe.
+- **Sticker:** 16 Motive, frei auf die eigene Figur geklebt und für Mitspieler sichtbar.
+- **Vier neue Arenen:** Containerhafen, U-Bahnhof Null, Nachtmarkt und Skyline 88 mit Absturzgefahr. Bots finden jetzt überall ihren Weg.
+- **Musik und Klang:** Vier Cyberpunk-Stücke für Menü und Match, alle Geräusche neu aus echten Aufnahmen gemischt.
 - **Spiel beenden:** Der Knopf ist jetzt unter Windows und Android im Hauptmenü und im Pausemenü. Mitspieler werden dabei sauber abgemeldet.
 - **Netzwerkspiel:** Dash und Nachladen gehen bei Mitspielern nicht mehr verloren, Rail-V8 und Hydra-RL sind nach dem Aufsammeln auch für sie nutzbar, halbautomatische Waffen feuern bei allen gleich. Verlässt der Gastgeber das Match, kehren alle in die Lobby zurück; steigt ein Mitspieler aus, übernimmt ein Bot. Alle Geräte brauchen dieselbe Version.
 - **Treffer:** Volltreffer mit Plasma und Rakete machen vollen Schaden, Wände schützen vor Explosionen, ausgeschaltete Runner fangen keine Schüsse mehr ab.

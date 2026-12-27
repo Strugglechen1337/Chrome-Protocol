@@ -19,6 +19,7 @@ const ARENAS: Array[Dictionary] = [
 		"id": "neon_sector",
 		"name": "Neon-Sektor 07",
 		"desc": "Regennasse Dachplattformen, Holoturm und Sprungfelder.",
+		"rain": true,
 		"accent": Color("00f0ff"),
 		"accent2": Color("ff2a85"),
 	},
@@ -28,6 +29,52 @@ const ARENAS: Array[Dictionary] = [
 		"desc": "Symmetrischer Server-Reaktor mit Scharfschützen-Brücken.",
 		"accent": Color("33ffaa"),
 		"accent2": Color("ff7a2a"),
+	},
+	{
+		"id": "hafen",
+		"name": "Containerhafen",
+		"desc": "Weite Bahnen zwischen Containern, Verladekran und Hochstände für Scharfschützen.",
+		"accent": Color("ffa02e"),
+		"accent2": Color("2ad4ff"),
+		"sky": "abend",
+		"dusk": {"horizon": Color("c8662e"), "middle": Color("4a3350"), "zenith": Color("0c1428"), "sun_dir": Vector3(-0.85, 0.07, -0.5), "sun_color": Color("ff9a4a"), "clouds": 0.85, "power": 0.8},
+		"fog": Color("5a3a30"), "fog_density": 0.0065,
+		"light": Color("ffb27a"), "ambient": 1.7, "light_energy": 1.5, "light_rot": Vector3(-30, -122, 0),
+		"skyline": 74.0,
+	},
+	{
+		"id": "metro",
+		"name": "U-Bahnhof Null",
+		"desc": "Enge Halle unter der Stadt: zwei Bahnsteige, offene Züge, Galerie darüber.",
+		"accent": Color("2ee6ff"),
+		"accent2": Color("ff3d6e"),
+		"sky": "innen",
+		"fog": Color("16202c"), "fog_density": 0.008,
+	},
+	{
+		"id": "markt",
+		"name": "Nachtmarkt",
+		"desc": "Gassen voller Neonreklame und Stände, Brücken über den Dächern der Läden.",
+		"accent": Color("ff2e88"),
+		"accent2": Color("ffb02e"),
+		"rain": true,
+		"sky": "abend",
+		"dusk": {"horizon": Color("4a2a5c"), "middle": Color("1a1a3e"), "zenith": Color("060814"), "sun_dir": Vector3(0.4, -0.1, -0.9), "sun_color": Color("8a3a7a"), "clouds": 0.9, "power": 0.9},
+		"fog": Color("2a1838"), "fog_density": 0.009,
+		"light": Color("9fb4ea"), "light_energy": 0.95, "ambient": 2.6,
+		"skyline": 58.0,
+	},
+	{
+		"id": "dach",
+		"name": "Skyline 88",
+		"desc": "Hochhausdächer im Abendrot. Wer fällt, ist raus.",
+		"accent": Color("ff4fa0"),
+		"accent2": Color("29e0ff"),
+		"sky": "abend",
+		"dusk": {"horizon": Color("ff7038"), "middle": Color("9a2a6a"), "zenith": Color("150e38"), "sun_dir": Vector3(0.55, 0.1, -0.83), "sun_color": Color("ffb066"), "clouds": 0.7, "power": 0.8},
+		"fog": Color("6a2c50"), "fog_density": 0.0045,
+		"light": Color("ffa070"), "light_energy": 1.9, "light_rot": Vector3(-22, 147, 0),
+		"skyline": 72.0,
 	},
 ]
 
@@ -40,7 +87,7 @@ const SKINS: Array[Dictionary] = [
 	{"name": "Ultraviolet", "crew": "Syndikat", "body": Color("181430"), "armor": Color("2f2559"), "visor": Color("a855ff"), "trim": Color("00f0ff")},
 ]
 
-## 8 Cyberpunk-Waffen: dienen gleichzeitig als komplette 8-Stufen-Leiter für Gun Game
+## 9 Cyberpunk-Waffen: dienen gleichzeitig als komplette 9-Stufen-Leiter für Gun Game
 ## und als auswählbares/aufsammelbares Arsenal im Deathmatch.
 const WEAPONS: Array[Dictionary] = [
 	{
@@ -59,7 +106,8 @@ const WEAPONS: Array[Dictionary] = [
 		"projectile": "",
 		"speed": 0.0,
 		"splash": 0.0,
-		"recoil": 0.025,
+		"recoil": 0.045,
+		"climb": 1.0,
 		"color": Color("00f0ff"),
 		"sfx": "pistol",
 		"dm_start": true,
@@ -81,8 +129,9 @@ const WEAPONS: Array[Dictionary] = [
 		"projectile": "",
 		"speed": 0.0,
 		"splash": 0.0,
-		"recoil": 0.014,
-		"color": Color("38f6ff"),
+		"recoil": 0.02,
+		"climb": 0.34,
+		"color": Color("ff3a2c"),
 		"sfx": "smg",
 		"dm_start": true,
 		"shape": "smg",
@@ -103,8 +152,9 @@ const WEAPONS: Array[Dictionary] = [
 		"projectile": "",
 		"speed": 0.0,
 		"splash": 0.0,
-		"recoil": 0.065,
-		"color": Color("ffb833"),
+		"recoil": 0.12,
+		"climb": 2.6,
+		"color": Color("ff8c1a"),
 		"sfx": "shotgun",
 		"dm_start": true,
 		"shape": "shotgun",
@@ -125,8 +175,9 @@ const WEAPONS: Array[Dictionary] = [
 		"projectile": "",
 		"speed": 0.0,
 		"splash": 0.0,
-		"recoil": 0.022,
-		"color": Color("44aaff"),
+		"recoil": 0.03,
+		"climb": 0.46,
+		"color": Color("ffc31f"),
 		"sfx": "rifle",
 		"dm_start": true,
 		"shape": "rifle",
@@ -147,11 +198,36 @@ const WEAPONS: Array[Dictionary] = [
 		"projectile": "plasma",
 		"speed": 58.0,
 		"splash": 2.1,
-		"recoil": 0.028,
-		"color": Color("ff2a85"),
+		"recoil": 0.045,
+		"climb": 0.75,
+		"color": Color("ff1f7a"),
 		"sfx": "plasma",
 		"dm_start": true,
 		"shape": "plasma",
+	},
+	{
+		"id": "sniper",
+		"name": "Apex-09",
+		"type": "Scharfschützengewehr",
+		"damage": 84.0,
+		"head": 2.0,
+		"fire_rate": 1.3,
+		"auto": false,
+		"mag": 5,
+		"reload": 2.3,
+		"pellets": 1,
+		"spread": 0.055,
+		"ads_spread": 0.0,
+		"range": 240.0,
+		"projectile": "",
+		"speed": 0.0,
+		"splash": 0.0,
+		"recoil": 0.11,
+		"climb": 3.2,
+		"color": Color("2f9bff"),
+		"sfx": "sniper",
+		"dm_start": true,
+		"shape": "sniper",
 	},
 	{
 		"id": "railgun",
@@ -169,8 +245,9 @@ const WEAPONS: Array[Dictionary] = [
 		"projectile": "",
 		"speed": 0.0,
 		"splash": 0.0,
-		"recoil": 0.075,
-		"color": Color("a6f9ff"),
+		"recoil": 0.13,
+		"climb": 3.0,
+		"color": Color("a07bff"),
 		"sfx": "railgun",
 		"dm_start": false,
 		"shape": "railgun",
@@ -191,8 +268,9 @@ const WEAPONS: Array[Dictionary] = [
 		"projectile": "rocket",
 		"speed": 36.0,
 		"splash": 5.5,
-		"recoil": 0.085,
-		"color": Color("ff6b2b"),
+		"recoil": 0.14,
+		"climb": 2.4,
+		"color": Color("ff5a1f"),
 		"sfx": "rocket",
 		"dm_start": false,
 		"shape": "rocket",
@@ -214,12 +292,23 @@ const WEAPONS: Array[Dictionary] = [
 		"speed": 0.0,
 		"splash": 0.0,
 		"recoil": 0.03,
+		"climb": 0.0,
 		"color": Color("33ff99"),
 		"sfx": "blade",
 		"dm_start": false,
 		"shape": "blade",
 	},
 ]
+
+static func index(id: String) -> int:
+	for i in WEAPONS.size():
+		if WEAPONS[i].id == id:
+			return i
+	return -1
+
+
+static func weapon(id: String) -> Dictionary:
+	return WEAPONS[maxi(0, index(id))]
 
 const BOT_NAMES: Array[String] = [
 	"VEX-01", "KIRA-9", "ZERO", "NYX", "RAZOR", "ECHO-7", "HEX", "GHOST", "PULSE", "CIPHER"

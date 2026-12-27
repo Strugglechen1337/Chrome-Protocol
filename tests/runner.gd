@@ -34,6 +34,10 @@ func _start() -> void:
 		pair.finish = _finish
 		add_child(pair)
 		return
+	if kind.begins_with("arenen"):
+		await _bots_everywhere()
+		_finish()
+		return
 	if kind in ["all", "regeln"]:
 		var rules: Node = load("res://tests/regeln.gd").new()
 		rules.main = main
@@ -44,6 +48,43 @@ func _start() -> void:
 			_finish()
 			return
 	_start_dm()
+
+
+## Sechs Bots spielen in jeder Arena 40 Sekunden: Sie müssen sich finden, dürfen nicht festhängen und selten abstürzen
+func _bots_everywhere() -> void:
+	var only := kind.get_slice("-", 1)  # arenen-3 prüft nur eine
+	for a in Data.ARENAS.size():
+		if only.is_valid_int() and int(only) != a:
+			continue
+		Net.settings.merge({"mode": "dm", "arena": a, "bots": 6, "diff": 1, "minutes": 5, "kill_limit": 50}, true)
+		Net.start_match()
+		var g: Node3D = main.game
+		g.local_fighter.is_bot = true
+		g.local_fighter.is_local = false
+		var kills := 0
+		var stuck := {}
+		var last := {}
+		var worst := 0.0
+		for sec in 40:
+			for i in 60:
+				await get_tree().physics_frame
+			for f: Fighter in g.fighters:
+				if f.alive and last.has(f.fid) and f.global_position.distance_to(last[f.fid]) < 0.35 and not f._sees:
+					stuck[f.fid] = float(stuck.get(f.fid, 0.0)) + 1.0
+					worst = maxf(worst, stuck[f.fid])
+				else:
+					stuck[f.fid] = 0.0
+				last[f.fid] = f.global_position
+		var deaths := 0
+		for f: Fighter in g.fighters:
+			kills += f.kills
+			deaths += f.deaths
+		print("     %s: %d Kills, %d Tode, längster Stillstand %d s" % [Data.ARENAS[a].name, kills, deaths, int(worst)])
+		_assert(kills >= 4, "%s: Bots finden und treffen sich" % Data.ARENAS[a].name)
+		_assert(worst < 6.0, "%s: kein Bot hängt fest" % Data.ARENAS[a].name)
+		_assert(deaths - kills <= 4, "%s: Bots stürzen selten ab" % Data.ARENAS[a].name)
+		g.leave_match()
+		await get_tree().process_frame
 
 
 func _run_unit() -> void:
@@ -64,8 +105,8 @@ func _run_unit() -> void:
 	_assert(ReleaseUpdater.API_URL.contains("Strugglechen1337/Chrome-Protocol"), "ReleaseUpdater points to Chrome-Protocol repo")
 
 	# Weapons & Arenas data
-	_assert(Data.WEAPONS.size() == 8, "8 cyberpunk weapons for Gun Game ladder")
-	_assert(Data.ARENAS.size() == 2, "2 cyberpunk arenas defined")
+	_assert(Data.WEAPONS.size() == 9, "9 cyberpunk weapons for Gun Game ladder")
+	_assert(Data.ARENAS.size() == 6, "6 cyberpunk arenas defined")
 
 
 func _start_dm() -> void:

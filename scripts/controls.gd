@@ -187,7 +187,7 @@ func _input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_weapon_step -= 1
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_7:
+		if e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_9:
 			_weapon_direct = e.physical_keycode - KEY_1
 	if e.is_action_pressed("jump"):
 		_jump_queued = true
@@ -267,7 +267,7 @@ func is_scoreboard_held() -> bool:
 	return is_visible_in_tree() and _on("scoreboard")
 
 
-func read_frame(dt: float, ads_active: bool) -> Dictionary:
+func read_frame(dt: float, ads_mult := 1.0) -> Dictionary:
 	var out := {
 		"move": Vector2.ZERO,
 		"look": Vector2.ZERO,
@@ -292,7 +292,6 @@ func read_frame(dt: float, ads_active: bool) -> Dictionary:
 		mv = mv.normalized()
 	out.move = mv
 
-	var ads_mult := 0.55 if ads_active else 1.0
 	var y_sign := -1.0 if invert_y else 1.0
 
 	# Mouse look

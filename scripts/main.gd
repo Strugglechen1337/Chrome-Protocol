@@ -32,6 +32,11 @@ var sharp := 1.0
 var slow_t := 0.0
 var calm_t := 0.0
 var settle := 8.0
+var gun_view: Gun  # Waffe auf der Bühne der Schmiede
+var forge: Forge
+var forge_pick := 3
+var editor: StickerEditor
+var view := ""  # "" Figur dreht sich, "gun" Waffe, "canvas" Figur zum Bekleben
 
 
 func _ready() -> void:
@@ -75,6 +80,12 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(game.peer_left)
 	_home()
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--test=bilder:"):
+			var pics: Node = load("res://tests/bilder.gd").new()
+			pics.main = self
+			pics.group = a.get_slice(":", 1)
+			add_child(pics)
+			return
 		if a.begins_with("--test="):
 			var test: Node = load("res://tests/runner.gd").new()
 			test.main = self
@@ -119,6 +130,17 @@ func _load() -> void:
 		if c.get_value("gfx", "fullscreen", false) and not OS.has_feature("mobile"):
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_graphics()
+	Profile.load_all()
+	Net.me.guns = Profile.loadout
+	Net.me.stickers = Profile.stickers
+
+
+## Fortschritt, Waffen und Sticker sichern und Mitspielern zeigen
+func _store() -> void:
+	Profile.save_all()
+	Net.me.guns = Profile.loadout
+	Net.me.stickers = Profile.stickers
+	Net.changed_me()
 
 
 func _save() -> void:
@@ -189,11 +211,17 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	if is_instance_valid(model):
-		turn += dt * 0.45
+		if view != "canvas":
+			turn += dt * 0.45
 		model.rotation.y = turn
+	if is_instance_valid(gun_view):
+		gun_view.rotation = Vector3(0.12, PI * 0.5 + sin(Time.get_ticks_msec() * 0.0006) * 0.75, 0.0)
 	if is_instance_valid(stage_cam):
 		var t := Time.get_ticks_msec() * 0.0003
-		stage_cam.look_at_from_position(Vector3(0.4 + sin(t) * 0.25, 1.55, 3.6), Vector3(-0.65, 1.05, 0.0))
+		match view:
+			"gun": stage_cam.look_at_from_position(Vector3(0.05, 1.5, 2.3), Vector3(-0.25, 1.3, 0.0))
+			"canvas": stage_cam.look_at_from_position(Vector3(0.15, 1.15, 3.1), Vector3(-0.1, 1.0, 0.0))
+			_: stage_cam.look_at_from_position(Vector3(0.4 + sin(t) * 0.25, 1.55, 3.6), Vector3(-0.65, 1.05, 0.0))
 	_drop_hosts()
 	if OS.has_feature("mobile") and game.active:
 		_adapt_fps(dt)
@@ -293,16 +321,47 @@ func _show_model() -> void:
 		model.queue_free()
 	if not is_instance_valid(stage):
 		return
-	model = Runner.create(Net.me.skin)
-	model.hold(Data.WEAPONS[3])
+	view = ""
+	model = Runner.create(Net.me.skin, Profile.stickers)
+	model.hold(Data.WEAPONS[forge_pick], Profile.look(Data.WEAPONS[forge_pick].id))
 	model.position = Vector3(0.75, 0.0, 0.0)
 	model.rotation.y = turn
 	stage.add_child(model)
 
 
+## Bühne für die Waffenschmiede: Figur weg, Waffe groß ins Bild
+func show_gun() -> void:
+	if is_instance_valid(model):
+		model.queue_free()
+	model = null
+	view = "gun"
+
+
+func set_gun(w: Dictionary, look: Dictionary) -> void:
+	if is_instance_valid(gun_view):
+		if gun_view.shape == str(w.shape) and gun_view.optic == Profile.sight(str(w.id), look):
+			gun_view.dress(look)
+			return
+		gun_view.queue_free()
+	gun_view = Gun.create(w, look)
+	var size := gun_view.bounds()
+	gun_view.scale = Vector3.ONE * minf(1.15 / maxf(size.size.z, 0.1), 0.62 / maxf(size.size.y, 0.1))
+	stage.add_child(gun_view)
+	gun_view.position = Vector3(0.45, 1.42, 0.0)
+	gun_view.center(size.get_center())
+
+
+## Bühne zum Bekleben: Figur steht still mit freien Armen, ohne Waffe
+func show_canvas() -> void:
+	view = "canvas"
+	turn = PI + 0.35
+	model.pose_free()
+	model.rotation.y = turn
+
+
 # --- Page Layout -------------------------------------------------------------
 
-func _page(width := 450, skin_card := true) -> VBoxContainer:
+func _page(width := 450, skin_card := true, keys := [["A", "Wählen"], ["B", "Zurück"]]) -> VBoxContainer:
 	if is_instance_valid(screen):
 		screen.queue_free()
 	if is_instance_valid(popup):
@@ -316,6 +375,11 @@ func _page(width := 450, skin_card := true) -> VBoxContainer:
 	flip_skin = Callable()
 	page_back = Callable()
 	leave_button = null
+	forge = null
+	editor = null
+	if is_instance_valid(gun_view):
+		gun_view.queue_free()
+	gun_view = null
 	at_home = false
 	Net.stop_search()
 	Sfx.start_music()
@@ -345,9 +409,8 @@ func _page(width := 450, skin_card := true) -> VBoxContainer:
 	if skin_card:
 		_skin_card(inset.y)
 
-	var keys := [["A", "Wählen"], ["B", "Zurück"]]
 	if skin_card:
-		keys.append(["LB/RB", "Runner-Skin"])
+		keys = keys + [["LB/RB", "Runner-Skin"]]
 	var hint := pad.hint(keys)
 	screen.add_child(hint)
 	var place_hint := func() -> void: hint.position = Vector2(panel.get_rect().end.x + 14, screen.size.y - 24 - hint.custom_minimum_size.y)
@@ -418,6 +481,56 @@ func _option(box: Container, title_txt: String, items: Array, idx: int, changed:
 	return o
 
 
+## Stufe und Fortschritt bis zur nächsten
+func _level_bar(box: Container) -> ProgressBar:
+	var l := Profile.level()
+	var row := HBoxContainer.new()
+	var a := Ui.label("STUFE %d" % l, 18, Ui.AMBER)
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(a)
+	row.add_child(Ui.label("noch %d XP" % (Profile.need(l + 1) - Profile.xp), 14, Ui.MUTED))
+	box.add_child(row)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.max_value = 1.0
+	bar.step = 0.001
+	bar.value = Profile.progress()
+	bar.custom_minimum_size.y = 10
+	bar.add_theme_stylebox_override("fill", Ui.box_style(Ui.AMBER, Color("ffe0a0"), 0, 3, 1))
+	box.add_child(bar)
+	return bar
+
+
+## Zurück aus Schmiede und Sticker-Editor, in der Lobby bleibt man in der Lobby
+func hub() -> void:
+	if Net.online:
+		_lobby()
+	else:
+		_home()
+
+
+func _forge() -> void:
+	forge = Forge.new()
+	var f := forge
+	forge.open(self)
+	forge = f
+
+
+func _stickers() -> void:
+	var e := StickerEditor.new()
+	e.open(self)
+	editor = e
+
+
+func _workshop(box: Container) -> void:
+	var row := HBoxContainer.new()
+	for e: Array in [["Waffenschmiede", _forge], ["Sticker", _stickers]]:
+		var b := Ui.button(e[0], e[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	box.add_child(row)
+
+
 # --- Screens -----------------------------------------------------------------
 
 func _home() -> void:
@@ -427,14 +540,16 @@ func _home() -> void:
 	var sub := Ui.label("Cyberpunk Multiplayer Arena Shooter · Deathmatch & Gun Game", 15, Ui.MUTED)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sub)
+	_level_bar(box)
 	var b_solo := Ui.button("Solo / Gegen KI", _solo, 0, true)
 	box.add_child(b_solo)
 	box.add_child(Ui.button("Netzwerkspiel (LAN / Internet)", _network, 0, true))
+	_workshop(box)
 	box.add_child(Ui.button("Einstellungen & Updates", _options))
 	box.add_child(Ui.button("Spiel beenden", _quit))
 	box.add_child(Ui.neon_bar(Color(Ui.CYAN, 0.3), 1.0))
 	box.add_child(Ui.label("Version %s  ·  Windows & Android (AYN Thor)" % ReleaseUpdater.version(), 14, Ui.MUTED))
-	var ctrl_hint := Ui.label("Controller/AYN Thor: Sticks bewegen/zielen · RT Feuer · LT Zoom · A Sprung · B Dash · X Laden · RB Waffe", 13, Ui.MUTED)
+	var ctrl_hint := Ui.label("Controller/AYN Thor: Sticks bewegen/zielen · RT Feuer · LT Zoom · A Sprung · B Dash · X Laden · RB Waffe oder Vergrößerung", 13, Ui.MUTED)
 	ctrl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(ctrl_hint)
 	b_solo.grab_focus.call_deferred()
@@ -619,6 +734,7 @@ func _lobby() -> void:
 			_fill_lobby(), 0, true)
 		box.add_child(ready_button)
 		focus_btn = ready_button
+	_workshop(box)
 	leave_button = Ui.button("Lobby verlassen", Net.leave)
 	box.add_child(leave_button)
 	_build_lobby_chat()
@@ -766,7 +882,7 @@ func _options() -> void:
 	_slider(box, "Effekte (SFX)", 0.0, 1.0, Sfx.volume, func(v: float) -> void:
 		Sfx.volume = v
 		_save())
-	_slider(box, "Synthwave-Musik", 0.0, 1.0, Sfx.music, func(v: float) -> void:
+	_slider(box, "Musik", 0.0, 1.0, Sfx.music, func(v: float) -> void:
 		Sfx.music = v
 		_save())
 
@@ -800,7 +916,7 @@ func _options() -> void:
 	box.add_child(upd)
 	var b_back := Ui.button("Zurück", _home)
 	box.add_child(b_back)
-	var cr := Ui.label("Waffen: vinish.dev (CC BY 4.0, verändert), Mint (CC0) · Figuren: Irondust, Quaternius (CC0) · Umgebung: Poly Haven (CC0) · Alle Quellen: QUELLEN.md auf GitHub", 12, Ui.MUTED)
+	var cr := Ui.label("Musik: Ruskerdax, ShggothSlave, vitalezzz, cinameng (CC0) · Klinge: Mint (CC0) · Figuren: Irondust, Quaternius (CC0) · Umgebung: Poly Haven (CC0) · Alle Quellen: QUELLEN.md auf GitHub", 12, Ui.MUTED)
 	cr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(cr)
 	upd.grab_focus.call_deferred()
@@ -835,6 +951,7 @@ func _begin(cfg: Dictionary) -> void:
 		stage = null
 		model = null
 		stage_cam = null
+		gun_view = null
 	hud.reset()
 	hud.show()
 	controls.show()
@@ -880,6 +997,10 @@ func _pause() -> void:
 		if is_instance_valid(popup):
 			popup.queue_free()
 			popup = null
+		# Vorzeitig raus: Kills zählen, Sieg und Teilnahme nicht
+		if game.me():
+			Profile.xp += Profile.total(Profile.reward(game.me().kills, game.me().heads, false, false))
+			_store()
 		game.leave_match()
 		hud.hide()
 		controls.hide()
@@ -952,8 +1073,10 @@ func _talk_close() -> void:
 func _ended(res: Dictionary) -> void:
 	hud.hide()
 	controls.hide()
+	var mine: int = game.me().fid if game.me() else -1
 	game.stop()
-	var box := _page(540, false)
+	var box := _page(540, true)
+	box.add_theme_constant_override("separation", 7)
 	_head(box, "MATCH BEENDET", 40)
 	var m_str := "GUN GAME" if str(res.mode) == "gungame" else "DEATHMATCH"
 	box.add_child(Ui.label("SIEGER (%s): %s" % [m_str, str(res.winner).to_upper()], 24, Ui.MAGENTA))
@@ -961,7 +1084,9 @@ func _ended(res: Dictionary) -> void:
 	for i in res.rows.size():
 		var r: Dictionary = res.rows[i]
 		var extra := ("Stufe %d/%d  ·  " % [mini(int(r.gg_tier) + 1, Data.WEAPONS.size()), Data.WEAPONS.size()]) if str(res.mode) == "gungame" else ""
-		box.add_child(Ui.label("%d.  %s  —  %s%d Kills / %d Tode" % [i + 1, r.name, extra, r.kills, r.deaths], 17, Ui.CYAN if i == 0 else Ui.TEXT))
+		box.add_child(Ui.label("%d.  %s  —  %s%d Kills / %d Tode" % [i + 1, r.name, extra, r.kills, r.deaths], 17, Ui.AMBER if int(r.fid) == mine else (Ui.CYAN if i == 0 else Ui.TEXT)))
+		if int(r.fid) == mine:
+			_earn(box, r, i == 0)
 	var first_btn: Button
 	if Net.online:
 		first_btn = Ui.button("Zurück zur Lobby", _lobby, 0, true)
@@ -971,6 +1096,42 @@ func _ended(res: Dictionary) -> void:
 		box.add_child(first_btn)
 		box.add_child(Ui.button("Hauptmenü", _home))
 	first_btn.grab_focus.call_deferred()
+
+
+## Verdiente XP zeigen, Balken füllen und Freischaltungen nennen
+func _earn(after: Container, row: Dictionary, won: bool) -> void:
+	var before := Profile.level()
+	var start := Profile.progress()
+	var got := Profile.reward(int(row.kills), int(row.get("heads", 0)), won, true)
+	Profile.xp += Profile.total(got)
+	_store()
+	# Erst nach der Rangliste anhängen
+	_show_xp.call_deferred(after, got, before, start)
+
+
+func _show_xp(box: Container, got: Array, before: int, start: float) -> void:
+	if not is_instance_valid(box):
+		return
+	var card := VBoxContainer.new()
+	card.add_theme_constant_override("separation", 5)
+	box.add_child(card)
+	box.move_child(card, 3)
+	card.add_child(Ui.label("+%d XP" % Profile.total(got), 28, Ui.AMBER))
+	card.add_child(Ui.label("   ·   ".join(got.map(func(g: Array) -> String: return "%s +%d" % g)), 14, Ui.MUTED))
+	var bar := _level_bar(card)
+	var after := Profile.level()
+	bar.value = start if after == before else 0.0
+	var t := create_tween()
+	t.tween_property(bar, "value", Profile.progress(), 1.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_delay(0.4)
+	if after > before:
+		Sfx.play("levelup", -3.0, 0.0)
+		var news := Profile.unlocked(before, after)
+		var l := Ui.label("STUFE %d ERREICHT!%s" % [after, "" if news.is_empty() else "  Neu: " + ", ".join(news)], 17, Ui.GREEN)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(l)
+	else:
+		Sfx.play("xp", -8.0, 0.0)
+	card.add_child(Ui.neon_bar(Color(Ui.AMBER, 0.5), 1.0))
 
 
 func _net_left(reason: String) -> void:

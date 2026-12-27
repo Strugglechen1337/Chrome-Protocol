@@ -1,6 +1,6 @@
 # Quellen und Lizenzen
 
-**Chrome Protocol** verwendet freie CC0-PBR-Texturen, HDRIs und 3D-Props von [Poly Haven](https://polyhaven.com) freie Figuren und Waffenmodelle sowie eigens in Blender 5.2.3 erzeugte 3D-Modelle (Straßenlaternen, Server-Racks, HVAC-Anlagen, Sprungfelder) und prozedurale Synthwave-/Waffen-Sounds.
+**Chrome Protocol** verwendet freie CC0-PBR-Texturen, HDRIs und 3D-Props von [Poly Haven](https://polyhaven.com), eine freie Spielfigur sowie freie Musik und Tonaufnahmen. Waffen, Hände, Sticker, Straßenlaternen, Server-Racks, Klimaanlagen und Sprungfelder sind eigens für das Spiel gebaut (`tools/blender`).
 
 ## Oberflächen, Himmel & Props: CC0 (Poly Haven)
 
@@ -13,25 +13,31 @@
 - **Figur:** [Sci-fi soldier](https://opengameart.org/content/sci-fi-soldier) von Irondust (OpenGameArt). Texturen verkleinert und für die sechs Skins umgefärbt.
 - **Bewegungen:** [Universal Animation Library](https://opengameart.org/content/universal-animation-library) von [Quaternius](https://quaternius.com). Auf das Skelett der Figur übertragen, Arme an die Waffen angepasst (`tools/blender/figur_aufbereiten.py`).
 
-## Waffen: CC BY 4.0 (vinish.dev)
+## Klinge: CC0 (Mint)
 
-[Namensnennung 4.0 International](https://creativecommons.org/licenses/by/4.0/deed.de), aus dem Paket [Sci-Fi Weapons](https://vinish.dev/free-3d-models/sci-fi-weapons). **Die Modelle wurden verändert:** auf Spielmaße gebracht, gedreht, zusammengefasst, Gehäuse und Leuchtteile umgefärbt (`tools/blender/waffen_aufbereiten.py`).
+Overdrive-Klinge: [Sci-Fi Energy Sword](https://mint.gg/free-3d-models/sci-fi-energy-sword), von [Mint](https://mint.gg) mit dem Mint Modeler (KI) erzeugt, auf Spielmaße gebracht.
 
-| Im Spiel | Vorlage |
+Alle anderen Waffen entstehen aus `tools/blender/waffen_bauen.py` und `waffen_formen.py`, die Hände aus `haende_bauen.py`.
+
+## Musik: CC0
+
+Alle Stücke stammen von [OpenGameArt](https://opengameart.org), in Lautstärke und Schleife angepasst.
+
+| Im Spiel | Stück |
 |---|---|
-| Vektor-X | "Pulse SMG" by [vinish.dev](https://vinish.dev/free-3d-models/), CC BY 4.0 |
-| Kinetik-12 | "Arc Shotgun" by [vinish.dev](https://vinish.dev/free-3d-models/), CC BY 4.0 |
-| Helix-AR | "Laser Carbine" by [vinish.dev](https://vinish.dev/free-3d-models/), CC BY 4.0 |
-| Hyper-Plasma | "Plasma Rifle" by [vinish.dev](https://vinish.dev/free-3d-models/), CC BY 4.0 |
-| Rail-V8 | "Railgun" by [vinish.dev](https://vinish.dev/free-3d-models/), CC BY 4.0 |
-| Hydra-RL | "Plasma Launcher" by [vinish.dev](https://vinish.dev/free-3d-models/), CC BY 4.0 |
+| Menü | „Dark City“ von cinameng |
+| Match | „Open Warfare“ von Ruskerdax |
+| Match | „Cybersecutor“ von ShggothSlave |
+| Match | „Claimed by the Void“ von vitalezzz |
 
-## Pistole und Klinge: CC0 (Mint)
+## Geräusche: CC0
 
-Von [Mint](https://mint.gg) mit dem Mint Modeler (KI) erzeugt, ebenfalls auf Spielmaße gebracht, die Pistole dunkler gefärbt.
+Ebenfalls von [OpenGameArt](https://opengameart.org), im Spiel mit gerechneten Klängen neu gemischt (`tools/klang.py`):
 
-- Chrome-9: [Sci-Fi Energy Blaster Pistol](https://mint.gg/free-3d-models/sci-fi-energy-blaster-pistol)
-- Overdrive-Klinge: [Sci-Fi Energy Sword](https://mint.gg/free-3d-models/sci-fi-energy-sword)
+- The Free Firearm Sound Library, aufgenommen von Ben Jaszczak, Brian Nelson, Kevin Heras und Matthew Nanney
+- rubberduck: Metall-, Bruch- und Knallgeräusche
+- Joth: Explosion
+- theMinesAreShakin: Raketenstart
 
 ## Engine
 

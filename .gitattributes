@@ -10,3 +10,5 @@
 *.wav binary
 *.apk binary
 *.zip binary
+*.ogg binary
+*.glb binary

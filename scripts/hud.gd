@@ -11,6 +11,19 @@ var _banner_title := ""
 var _banner_sub := ""
 var _banner_col := Ui.CYAN
 var _banner_t := 0.0
+var _hit_t := 0.0  # Trefferkreuz
+var _hit_col := Color.WHITE
+var _hit_big := 0.0
+var _kill_t := 0.0
+var _kill_text := ""
+var _kill_xp := ""
+var _numbers: Array[Dictionary] = []  # {victim, pos, dmg, t, col, pop, side}
+var _hurts: Array[Dictionary] = []  # {from, t}
+var _pain := 0.0
+var _haze: ColorRect
+var _shot_cd := 0.0
+var _spread := 0.0
+var scope: Scope
 
 
 func _ready() -> void:
@@ -19,11 +32,71 @@ func _ready() -> void:
 	if game:
 		game.kill_event.connect(_on_kill)
 		game.banner_event.connect(_on_banner)
+		game.hit_event.connect(_on_hit)
+		game.hurt_event.connect(_on_hurt)
+	_haze = ColorRect.new()
+	_haze.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_haze.show_behind_parent = true
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+uniform float pain = 0.0;
+uniform float low = 0.0;
+uniform float shield = 0.0;
+void fragment(){
+	vec2 p = UV * 2.0 - 1.0;
+	float d = pow(clamp(length(p * vec2(0.82, 0.9)), 0.0, 1.4), 3.2);
+	float beat = low * (0.55 + 0.45 * pow(abs(sin(TIME * 3.2)), 3.0));
+	vec3 c = mix(vec3(0.95, 0.03, 0.09), vec3(0.15, 0.65, 1.0), shield);
+	COLOR = vec4(c, clamp(d * (pain * mix(0.75, 0.42, shield) + beat * 0.42), 0.0, 0.85));
+}"""
+	var hm := ShaderMaterial.new()
+	hm.shader = sh
+	_haze.material = hm
+	add_child(_haze)
+	scope = Scope.new()
+	scope.game = game
+	add_child(scope)
 
 
 func reset() -> void:
 	_feed.clear()
 	_banner_t = 0.0
+	_numbers.clear()
+	_hurts.clear()
+	_hit_t = 0.0
+	_kill_t = 0.0
+	_pain = 0.0
+
+
+## Eigener Treffer: weiß am Körper, blau am Schild, gelb am Kopf, magenta bei einem Kill
+func _on_hit(h: Dictionary) -> void:
+	_hit_t = 0.34 if h.died else 0.2
+	_hit_col = Ui.MAGENTA if h.died else (Ui.AMBER if h.head else (Color("6fd8ff") if h.shield else Color.WHITE))
+	_hit_big = 1.0 if h.died else (0.6 if h.head else 0.25)
+	var found := {}
+	for n in _numbers:
+		if n.victim == h.victim and n.t > 0.55:
+			found = n
+	if found.is_empty():
+		found = {"victim": h.victim, "dmg": 0.0, "side": randf_range(-1.0, 1.0)}
+		_numbers.append(found)
+	found.dmg += float(h.dmg)
+	found.pos = h.pos
+	found.t = 1.0
+	found.pop = 1.0
+	found.col = _hit_col
+	if h.died:
+		_kill_t = 1.9
+		_kill_text = ("KOPFTREFFER  ·  " if h.head else "ELIMINIERT  ·  ") + str(h.name)
+		_kill_xp = "+%d XP" % (150 if h.head else 100)
+
+
+func _on_hurt(amount: float, from: Vector3) -> void:
+	_pain = minf(1.0, _pain + 0.25 + amount / 60.0)
+	_hurts.append({"from": from, "t": 1.3})
+	if _hurts.size() > 5:
+		_hurts.pop_front()
 
 
 func _on_kill(killer: String, victim: String, weapon: String) -> void:
@@ -50,6 +123,30 @@ func _process(dt: float) -> void:
 		if _feed[i].t <= 0.0:
 			_feed.remove_at(i)
 		i -= 1
+	_hit_t = maxf(0.0, _hit_t - dt)
+	_kill_t = maxf(0.0, _kill_t - dt)
+	_pain = maxf(0.0, _pain - dt * 1.5)
+	for list: Array in [_numbers, _hurts]:
+		for k in range(list.size() - 1, -1, -1):
+			list[k].t -= dt
+			if list[k].t <= 0.0:
+				list.remove_at(k)
+	for n in _numbers:
+		n.pop = maxf(0.0, n.pop - dt * 6.0)
+	var me: Fighter = game.me() if game and game.active else null
+	if me and me.is_queued_for_deletion():
+		me = null
+	scope.step(dt, me)
+	if me:
+		if me.fire_cd > _shot_cd + 0.02:
+			_spread = minf(1.0, _spread + 0.55)
+			scope.shot()
+		_shot_cd = me.fire_cd
+		_spread = maxf(0.0, _spread - dt * 3.6)
+		var hm := _haze.material as ShaderMaterial
+		hm.set_shader_parameter("pain", _pain)
+		hm.set_shader_parameter("shield", 1.0 if me.shield > 0.0 and me.alive else 0.0)
+		hm.set_shader_parameter("low", clampf((40.0 - me.hp) / 40.0, 0.0, 1.0) if me.alive else 0.0)
 	queue_redraw()
 
 
@@ -66,34 +163,28 @@ func _draw() -> void:
 	var cx := w * 0.5
 	var cy := h * 0.5
 
-	# Hurt vignette
-	if me.hurt_flash > 0.02:
-		var a := me.hurt_flash * 0.35
-		draw_rect(Rect2(0, 0, w, 24), Color(Ui.MAGENTA, a))
-		draw_rect(Rect2(0, h - 24, w, 24), Color(Ui.MAGENTA, a))
-		draw_rect(Rect2(0, 0, 24, h), Color(Ui.MAGENTA, a))
-		draw_rect(Rect2(w - 24, 0, 24, h), Color(Ui.MAGENTA, a))
-
-	# Dynamic Cyberpunk Crosshair
+	# Fadenkreuz: weitet sich beim Laufen und Schießen, im Zielfernrohr übernimmt die Optik
 	if me.alive:
-		var gap := 6.0 if me.ads else (11.0 + Vector2(me.velocity.x, me.velocity.z).length() * 0.7)
-		var arm := 9.0
-		var col := Ui.MAGENTA if me.weapon().id == "plasma" else (Ui.GREEN if me.weapon().id == "blade" else Ui.CYAN)
-		draw_line(Vector2(cx - gap - arm, cy), Vector2(cx - gap, cy), col, 2.2, true)
-		draw_line(Vector2(cx + gap, cy), Vector2(cx + gap + arm, cy), col, 2.2, true)
-		draw_line(Vector2(cx, cy - gap - arm), Vector2(cx, cy - gap), col, 2.2, true)
-		draw_line(Vector2(cx, cy + gap), Vector2(cx, cy + gap + arm), col, 2.2, true)
-		draw_circle(Vector2(cx, cy), 2.2, col)
-
-		# Hit / Kill marker X
-		var hm: float = game.hit_marker_alpha()
-		var km: float = game.kill_marker_alpha()
-		if hm > 0.0 or km > 0.0:
-			var mcol := Color(Ui.MAGENTA, maxf(hm, km)) if km > 0.0 else Color(Color.WHITE, hm)
-			var r0 := 6.0
-			var r1 := 15.0 if km > 0.0 else 12.0
-			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-				draw_line(Vector2(cx, cy) + d * r0, Vector2(cx, cy) + d * r1, mcol, 2.8, true)
+		if not me.scoped():
+			var wide := lerpf(8.0 + float(me.weapon().spread) * 260.0, 5.0, me.ads_t)
+			if me.has_scope():
+				wide = 20.0
+			var gap := minf(46.0, wide + Vector2(me.velocity.x, me.velocity.z).length() * 0.6 * (1.0 - me.ads_t) + _spread * 11.0)
+			var arm := 9.0
+			var col: Color = me.weapon().color.lerp(Color.WHITE, 0.35)
+			# Beim Zielen weicht das Fadenkreuz dem Visier der Waffe
+			var aimed := 0.0 if me.has_scope() or me.weapon().id == "blade" else smoothstep(0.45, 0.85, me.ads_t)
+			var ink := Color(0, 0, 0, 0.55 * (1.0 - aimed))
+			col.a = 1.0 - aimed
+			for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+				var a0 := Vector2(cx, cy) + d * gap
+				draw_line(a0 - d, a0 + d * (arm + 1.0), ink, 4.4, true)
+				draw_line(a0, a0 + d * arm, col, 2.2, true)
+			draw_circle(Vector2(cx, cy), 2.9, ink)
+			draw_circle(Vector2(cx, cy), 1.9, col)
+			if aimed > 0.0 and me.optic() > 0:
+				_draw_dot(me, Vector2(cx, cy), aimed)
+		_draw_hits(f, me, cx, cy)
 
 	# Top-center Match Bar
 	var top_w := 390.0
@@ -163,7 +254,7 @@ func _draw() -> void:
 		var next_txt := "FINALE!" if me.gg_tier >= Data.WEAPONS.size() - 1 else ("Nächste: " + str(Data.WEAPONS[me.gg_tier + 1].name))
 		draw_string(f, Vector2(wx + 110, wy + 70), next_txt, HORIZONTAL_ALIGNMENT_RIGHT, 148, 13, Ui.CYAN)
 	else:
-		var hint := "RB/Y Wechsel" if (controls and controls.device == "pad") else "1-7 / Q Wechsel"
+		var hint := ("RB Vergrößerung" if me.scoped() else "RB/Y Wechsel") if (controls and controls.device == "pad") else ("Rad / Q Vergrößerung" if me.scoped() else "1-9 / Q Wechsel")
 		draw_string(f, Vector2(wx + 110, wy + 70), hint, HORIZONTAL_ALIGNMENT_RIGHT, 148, 13, Ui.MUTED)
 
 	# Respawn banner
@@ -182,6 +273,64 @@ func _draw() -> void:
 	# Scoreboard overlay (Tab / Select)
 	if controls and controls.is_scoreboard_held():
 		_draw_scoreboard(f, cx, cy)
+
+
+## Leuchtpunkt im Visier: Mini nur ein Punkt, Holo mit Ring
+func _draw_dot(me: Fighter, c: Vector2, seen: float) -> void:
+	var glow := int(me.loadout.get(me.weapon().id, {}).get("glow", 0))
+	var col: Color = Profile.GLOWS[glow].color if glow > 0 else me.weapon().color
+	col = col.lerp(Color.WHITE, 0.12)
+	draw_circle(c, 7.0, Color(col, 0.16 * seen), true, -1.0, true)
+	draw_circle(c, 3.0, Color(col, seen), true, -1.0, true)
+	draw_circle(c, 1.4, Color(1, 1, 1, 0.8 * seen), true, -1.0, true)
+	if me.optic() == 2:
+		draw_arc(c, 25.0, 0, TAU, 48, Color(col, 0.2 * seen), 5.0, true)
+		draw_arc(c, 25.0, 0, TAU, 48, Color(col, 0.9 * seen), 1.8, true)
+		for i in 4:
+			var d := Vector2.RIGHT.rotated(i * PI * 0.5)
+			draw_line(c + d * 25.0, c + d * 34.0, Color(col, 0.9 * seen), 2.0, true)
+
+
+func _draw_hits(f: Font, me: Fighter, cx: float, cy: float) -> void:
+	var mid := Vector2(cx, cy)
+	# Woher der Treffer kam
+	for h in _hurts:
+		var to: Vector3 = Basis(Vector3.UP, me.yaw).inverse() * (h.from - me.global_position)
+		var ang := atan2(to.z, to.x)
+		var a := clampf(h.t, 0.0, 1.0)
+		var red := Color(1.0, 0.13, 0.2, a)
+		draw_arc(mid, 118.0, ang - 0.34, ang + 0.34, 22, Color(red, a * 0.35), 15.0, true)
+		draw_arc(mid, 122.0, ang - 0.22, ang + 0.22, 18, red, 6.0, true)
+		var out := Vector2.from_angle(ang)
+		draw_colored_polygon([mid + out * 142.0, mid + out * 129.0 + out.orthogonal() * 8.0, mid + out * 129.0 - out.orthogonal() * 8.0], red)
+	# Trefferkreuz springt auf und zieht sich zusammen
+	if _hit_t > 0.0:
+		var life := 0.34 if _hit_big >= 1.0 else 0.2
+		var k := _hit_t / life
+		var r0 := 6.0 + k * (6.0 + _hit_big * 9.0)
+		var len_ := 9.0 + _hit_big * 9.0
+		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var n := d.normalized()
+			draw_line(mid + n * (r0 - 1.0), mid + n * (r0 + len_ + 1.0), Color(0, 0, 0, 0.5 * k), 5.6, true)
+			draw_line(mid + n * r0, mid + n * (r0 + len_), Color(_hit_col, minf(1.0, k * 1.6)), 3.2 + _hit_big, true)
+	# Schadenszahlen am Gegner
+	for n in _numbers:
+		if me.cam.is_position_behind(n.pos):
+			continue
+		var up: float = 1.0 - n.t
+		var at := me.cam.unproject_position(n.pos) + Vector2(26.0 + n.side * 14.0, -18.0 - up * 46.0)
+		var a := clampf(n.t * 2.2, 0.0, 1.0)
+		var sz := int(21 + n.pop * 13 + minf(10.0, n.dmg * 0.07))
+		var txt := str(roundi(n.dmg))
+		draw_string_outline(f, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 7, Color(0.02, 0.02, 0.05, a * 0.9))
+		draw_string(f, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(n.col, a))
+	if _kill_t > 0.0:
+		var a := clampf(_kill_t * 2.0, 0.0, 1.0)
+		var y := cy + 92.0 + pow(clampf(_kill_t - 1.7, 0.0, 0.2) * 5.0, 2.0) * 14.0
+		draw_string_outline(f, Vector2(cx - 260, y), _kill_text, HORIZONTAL_ALIGNMENT_CENTER, 520, 20, 6, Color(0.02, 0.02, 0.05, a))
+		draw_string(f, Vector2(cx - 260, y), _kill_text, HORIZONTAL_ALIGNMENT_CENTER, 520, 20, Color(Ui.TEXT, a))
+		draw_string_outline(f, Vector2(cx - 260, y + 24), _kill_xp, HORIZONTAL_ALIGNMENT_CENTER, 520, 17, 6, Color(0.02, 0.02, 0.05, a))
+		draw_string(f, Vector2(cx - 260, y + 24), _kill_xp, HORIZONTAL_ALIGNMENT_CENTER, 520, 17, Color(Ui.AMBER, a))
 
 
 func _draw_scoreboard(f: Font, cx: float, cy: float) -> void:

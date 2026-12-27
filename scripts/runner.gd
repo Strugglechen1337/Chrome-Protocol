@@ -6,27 +6,43 @@ extends Node3D
 const SCALE := 0.93
 const RUN_SPEED := 7.4  # Tempo, bei dem die Laufbewegung ohne Rutschen passt
 const HOLD := {"lang": Vector3(0.08, 1.24, -0.25), "kurz": Vector3(0.05, 1.27, -0.40)}
-## Griffmitte der Waffenmodelle
-const GRIP := {
-	"pistol": Vector3(0, -0.07, 0.01), "smg": Vector3(0, -0.11, -0.04), "shotgun": Vector3(0, -0.085, -0.09), "rifle": Vector3(0, -0.105, -0.08),
-	"plasma": Vector3(0, -0.1, -0.13), "railgun": Vector3(0, -0.08, -0.11), "rocket": Vector3(0, -0.12, 0.0), "blade": Vector3(0, 0.0, 0.1),
-}
+const GRIP := Vector3(0, -0.1, 0)  # Griffmitte aller Waffenmodelle, die Klinge liegt anders
+const BLADE_GRIP := Vector3(0, 0, 0.1)
+const BODY_LAYER := 2  # Sticker kleben nur auf Figuren, nicht auf dem Boden daneben
 ## Je Skin: Texturvorlage und Kopf
 const LOOKS := [["federal", 1], ["federal", 3], ["military", 2], ["evil", 1], ["military", 3], ["evil", 2]]
 
 static var _mats := {}
 var legs: LegTurn
 var _anim: AnimationPlayer
-var _gun: Node3D
+var _gun: Gun
 var _grip := "lang"
+var _body: Node3D
+var _skeleton: Skeleton3D
+var _meshes: Array[MeshInstance3D] = []
+var _gun_home := Vector3.ZERO
+var _pivot := Vector3(0, 1.25, 0)
+var _tilt := 0.0
+var _kick := 0.0
+var _glow_mat: StandardMaterial3D
+var _glow_t := 0.0
+var _flinch := Vector2.ZERO
+var _stickers: Array[Node] = []
 
 
-## Dreht nur die Beine in Laufrichtung, der Oberkörper zielt weiter nach vorn.
+## Dreht nur die Beine in Laufrichtung, der Oberkörper zielt weiter nach vorn und folgt dem Blick nach oben und unten.
 class LegTurn extends SkeletonModifier3D:
 	var angle := 0.0
+	var tilt := 0.0
+	var lean := Vector2.ZERO  # Zusammenzucken bei Treffern
 
 	func _process_modification_with_delta(_dt: float) -> void:
 		var sk := get_skeleton()
+		if absf(tilt) > 0.01 or lean.length_squared() > 0.0001:
+			var chest := sk.find_bone("chest")
+			var p := sk.get_bone_global_pose(chest)
+			p.basis = Basis(Vector3.RIGHT, -tilt + lean.y) * Basis(Vector3.BACK, lean.x) * p.basis
+			sk.set_bone_global_pose(chest, p)
 		if absf(angle) < 0.01:
 			return
 		var hips := sk.find_bone("hips")
@@ -38,9 +54,10 @@ class LegTurn extends SkeletonModifier3D:
 		sk.set_bone_global_pose(spine, upper)
 
 
-static func create(skin: int) -> Runner:
+static func create(skin: int, stickers := []) -> Runner:
 	var r := Runner.new()
 	r._setup(skin)
+	r.stick(stickers)
 	return r
 
 
@@ -49,12 +66,17 @@ func _setup(skin: int) -> void:
 	body.scale = Vector3.ONE * SCALE
 	body.rotation.y = PI
 	add_child(body)
+	_body = body
 	var mat := _material(skin)
 	for m: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
 		m.material_override = mat
+		m.layers = 1 | BODY_LAYER
+		_meshes.append(m)
 		if m.name.begins_with("Head"):
 			m.visible = m.name == "Head%d" % LOOKS[skin][1]
 	for s: Skeleton3D in body.find_children("*", "Skeleton3D", true, false):
+		_skeleton = s
+		_pivot = body.transform * s.get_bone_global_rest(s.find_bone("chest")).origin
 		legs = LegTurn.new()
 		s.add_child(legs)
 	for a: AnimationPlayer in body.find_children("*", "AnimationPlayer", true, false):
@@ -89,14 +111,109 @@ static func _material(skin: int) -> StandardMaterial3D:
 	return m
 
 
-func hold(w: Dictionary) -> void:
+func hold(w: Dictionary, look := {}) -> void:
 	if is_instance_valid(_gun):
 		_gun.queue_free()
-	_gun = Arena.load_model("w_" + str(w.shape))
+	_gun = Gun.create(w, look)
 	_grip = "kurz" if w.shape in ["pistol", "blade"] else "lang"
-	_gun.position = HOLD[_grip] - GRIP[w.shape]
+	_gun_home = HOLD[_grip] - (BLADE_GRIP if w.shape == "blade" else GRIP)
 	add_child(_gun)
+	_place_gun()
 	_play("idle", 1.0)
+
+
+func gun() -> Gun:
+	return _gun
+
+
+## Waffe um die Brust kippen, damit sie in den Händen bleibt
+func _place_gun() -> void:
+	if is_instance_valid(_gun):
+		var b := Basis(Vector3.RIGHT, _tilt)
+		_gun.transform = Transform3D(b, _pivot + b * (_gun_home - _pivot + Vector3(0, _kick * 0.012, _kick * 0.05)))
+
+
+func aim(pitch: float, dt: float) -> void:
+	_tilt = lerpf(_tilt, clampf(pitch, -0.95, 0.95) * 0.9, clampf(16.0 * dt, 0.0, 1.0))
+	_kick = maxf(0.0, _kick - dt * 8.0)
+	_flinch = _flinch.lerp(Vector2.ZERO, clampf(9.0 * dt, 0.0, 1.0))
+	legs.tilt = _tilt
+	legs.lean = _flinch
+	_place_gun()
+	if _glow_t > 0.0:
+		_glow_t = maxf(0.0, _glow_t - dt * 6.5)
+		_glow_mat.albedo_color.a = _glow_t * _glow_t
+		if _glow_t <= 0.0:
+			for m in _meshes:
+				m.material_overlay = null
+
+
+func fire() -> void:
+	_kick = 1.0
+	if is_instance_valid(_gun):
+		_gun.fire()
+
+
+func muzzle_point() -> Vector3:
+	return _gun.global_transform * _gun.muzzle if is_instance_valid(_gun) else global_position + Vector3(0, 1.3, 0)
+
+
+## Treffer aufleuchten lassen und zusammenzucken; from: Richtung, aus der es kam (Welt)
+func hurt(col: Color, from: Vector3, force: float) -> void:
+	if not _glow_mat:
+		_glow_mat = StandardMaterial3D.new()
+		_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glow_t = 1.0
+	_glow_mat.albedo_color = Color(col, 1.0)
+	for m in _meshes:
+		m.material_overlay = _glow_mat
+	var l := global_basis.inverse() * from
+	_flinch = Vector2(l.x, l.z).limit_length(1.0) * clampf(force, 0.12, 0.5)
+
+
+## Sticker aufkleben: Jeder hängt an einem Knochen und macht jede Bewegung mit.
+func stick(list: Array) -> void:
+	for n in _stickers:
+		n.queue_free()
+	_stickers.clear()
+	if not _skeleton or DisplayServer.get_name() == "headless":
+		return
+	for s: Array in Profile.clean_stickers(list):
+		if _skeleton.find_bone(s[1]) < 0:
+			continue
+		var at := BoneAttachment3D.new()
+		at.bone_name = s[1]
+		_skeleton.add_child(at)
+		var d := Decal.new()
+		d.texture_albedo = load("res://assets/stickers/%s.svg" % Profile.STICKERS[s[0]].id)
+		d.size = Vector3(s[4], 0.16, s[4])
+		d.cull_mask = BODY_LAYER
+		d.normal_fade = 0.25
+		d.upper_fade = 0.05
+		d.lower_fade = 0.05
+		at.add_child(d)
+		d.transform = Transform3D(Basis(s[3] as Quaternion), s[2])
+		_stickers.append(at)
+
+
+## Arme frei, Waffe weg: So lässt sich jede Stelle bekleben
+func pose_free() -> void:
+	if is_instance_valid(_gun):
+		_gun.queue_free()
+	_gun = null
+	_anim.stop()
+	_anim.active = false
+	_skeleton.reset_bone_poses()
+
+
+func skeleton() -> Skeleton3D:
+	return _skeleton
+
+
+func meshes() -> Array[MeshInstance3D]:
+	return _meshes
 
 
 ## Geschwindigkeit aus Sicht der Figur (-Z ist vorn)

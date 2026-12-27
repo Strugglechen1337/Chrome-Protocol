@@ -31,6 +31,8 @@ func root() -> Control:
 
 func _input(e: InputEvent) -> void:
 	var r := root()
+	if is_instance_valid(main.editor) and main.editor.placing and not e.is_action_pressed("ui_cancel"):
+		return
 	if r == null:
 		return
 	var pad := e is InputEventJoypadButton or e is InputEventJoypadMotion
@@ -90,7 +92,7 @@ static func choices(n: Node) -> Array[Control]:
 
 
 func _process(dt: float) -> void:
-	if main.controls.device != "pad" or root() == null:
+	if main.controls.device != "pad" or root() == null or (is_instance_valid(main.editor) and main.editor.placing):
 		held = 0.0
 		return
 	var dir := ""

@@ -124,7 +124,7 @@ def export_glb(filename):
     print(f"EXPORTED: {filename}", flush=True)
 
 
-# Figur und Waffen kommen aus freien Vorlagen: figur_aufbereiten.py und waffen_aufbereiten.py
+# Figur: figur_aufbereiten.py, Waffen: waffen_bauen.py, Hände: haende_bauen.py
 
 
 # ---------------------------------------------------------------------------

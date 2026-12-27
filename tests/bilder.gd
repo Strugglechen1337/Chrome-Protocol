@@ -1,0 +1,251 @@
+extends Node
+## Bilder zum Prüfen mit den Augen: --test=bilder:GRUPPE (ego, visier, optik, treffer, schmiede, sticker, arenen). Landen in user://bilder.
+
+var main: Node
+var group := ""
+
+
+func snap(shot: String) -> void:
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute("user://bilder")
+	get_viewport().get_texture().get_image().save_png("user://bilder/%s.png" % shot)
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func begin(bots := 1) -> Array[Fighter]:
+	Net.settings.merge({"mode": "dm", "arena": 0, "bots": bots, "diff": 1, "minutes": 5, "kill_limit": 25}, true)
+	Net.start_match()
+	await frames(3)
+	for f: Fighter in main.game.fighters:
+		f.is_bot = false
+	return main.game.fighters
+
+
+func _ready() -> void:
+	await get_tree().create_timer(0.5).timeout
+	await call(group)
+	get_tree().quit()
+
+
+func ego() -> void:
+	var f := await begin()
+	for i in Data.WEAPONS.size():
+		f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+		f[0].yaw = -0.6
+		f[0].unlock_weapon(i)
+		await frames(40)
+		await snap("ego_%d_%s" % [i, Data.WEAPONS[i].id])
+		f[0].fire_cd = 0.0
+		await frames(20)
+		main.game._host_fire(f[0], f[0].get_world_3d().direct_space_state)
+		await frames(5 if Data.WEAPONS[i].id == "blade" else 1)
+		await snap("ego_%d_%s_schuss" % [i, Data.WEAPONS[i].id])
+		if i in [3, 5]:
+			f[0].start_reload()
+			await frames(int(float(f[0].weapon().reload) * 60.0 * 0.4))
+			await snap("ego_%d_%s_laden" % [i, Data.WEAPONS[i].id])
+
+
+func optik() -> void:
+	var f := await begin(2)
+	Input.action_press("ads")
+	for id: String in ["rifle", "sniper", "railgun", "smg", "pistol"]:
+		f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+		f[1].spawn_at(Vector3(-22.4, 0.05, 2), PI)
+		f[2].spawn_at(Vector3(-20.4, 0.05, -6), PI * 0.8)
+		f[0].pitch = -0.02
+		f[0].unlock_weapon(Data.index(id))
+		await frames(45)
+		await snap("optik_" + id)
+		if f[0].has_scope():
+			f[0].zoom = 1
+			await frames(25)
+			await snap("optik_%s_nah" % id)
+
+
+## Jede Waffe mit wechselbarem Visier in allen drei Fassungen
+func visier() -> void:
+	var f := await begin(1)
+	Input.action_press("ads")
+	for id: String in Profile.SIGHT_OF:
+		for i in Profile.SIGHTS.size():
+			f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+			f[1].spawn_at(Vector3(-22.0, 0.05, 6), PI)
+			f[0].pitch = -0.03
+			f[0].loadout[id] = {"paint": 0, "glow": 0, "mod": 0, "sight": i}
+			f[0].unlock_weapon(Data.index("pistol"))
+			await frames(4)
+			f[0].unlock_weapon(Data.index(id))
+			await frames(40)
+			await snap("visier_%s_%d" % [id, i])
+
+
+## Jede Arena aus Spielersicht von drei Plätzen und einmal von oben
+func arenen() -> void:
+	for a in range(2, Data.ARENAS.size()):
+		Net.settings.merge({"mode": "dm", "arena": a, "bots": 5, "diff": 1, "minutes": 5, "kill_limit": 25}, true)
+		Net.start_match()
+		await frames(8)
+		var ar: Arena = main.game.arena
+		var f: Fighter = main.game.local_fighter
+		for g: Fighter in main.game.fighters:
+			g.is_bot = false
+		for i: int in [0, 2, 4, 6]:
+			var s: Dictionary = ar.spawns[i]
+			f.spawn_at(s.pos, s.yaw)
+			f.unlock_weapon([3, 5, 1, 4][i / 2])
+			await frames(35)
+			await snap("arena_%d_%d" % [a, i])
+		var cam := Camera3D.new()
+		main.game.add_child(cam)
+		var span := ar.bounds.size.length() * 0.62
+		cam.far = 400.0
+		cam.look_at_from_position(Vector3(span * 0.55, span * (0.75 if a != 3 else 0.12), span * 0.75) if a != 3 else Vector3(31, 7.2, 17), Vector3(0, 0, 0))
+		cam.current = true
+		main.hud.visible = false
+		await frames(6)
+		await snap("arena_%d_oben" % a)
+		main.hud.visible = true
+
+
+func treffer() -> void:
+	var f := await begin(2)
+	f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+	f[1].spawn_at(Vector3(-22.0, 0.05, 15), PI)
+	f[2].spawn_at(Vector3(-20.0, 0.05, 14), PI * 0.8)
+	f[2].unlock_weapon(Data.index("rocket"))
+	f[0].unlock_weapon(3)
+	f[0].pitch = -0.04
+	await frames(40)
+	for i in 5:
+		f[0].fire_cd = 0.0
+		main.game._host_fire(f[0], f[0].get_world_3d().direct_space_state)
+		await frames(4)
+		if i in [0, 2]:
+			await snap("treffer_%d" % i)
+	main.game._damage_fighter(f[0], f[2], 45.0, "Test")
+	await frames(4)
+	await snap("treffer_selbst")
+	main.game._damage_fighter(f[1], f[0], 120.0, "Test", true)
+	await frames(8)
+	await snap("treffer_kill")
+	await frames(30)
+	await snap("treffer_faellt")
+	main.game._explode_fx(Vector3(-20, 1, 13), Data.weapon("rocket").color, 5.0)
+	await frames(5)
+	await snap("treffer_explosion")
+	f[0].set_weapon(Data.index("rocket"))
+
+
+func schmiede() -> void:
+	Profile.file = "user://probe.cfg"
+	Profile.xp = Profile.need(13)
+	await snap("menue")
+	main._forge()
+	for w: Array in [["rifle", 7, 0, 1], ["sniper", 13, 2, 0], ["smg", 8, 0, 2], ["pistol", 4, 3, 0], ["plasma", 11, 0, 5], ["shotgun", 10, 1, 0], ["railgun", 9, 5, 0], ["rocket", 5, 4, 0]]:
+		Profile.loadout[w[0]] = {"paint": w[1], "glow": w[2], "mod": w[3]}
+		main.forge.pick = Data.index(w[0])
+		main.forge._show()
+		await get_tree().create_timer(0.4).timeout
+		await snap("schmiede_" + w[0])
+
+
+func sticker() -> void:
+	Profile.file = "user://probe.cfg"
+	Profile.xp = Profile.need(15)
+	Profile.stickers = []
+	main._stickers()
+	var e: StickerEditor = main.editor
+	await get_tree().create_timer(0.4).timeout
+	for s: Array in [[0, Vector3(0, 1.32, 0)], [8, Vector3(0.17, 1.3, 0)], [3, Vector3(-0.1, 0.75, 0)], [10, Vector3(0, 1.62, 0)], [5, Vector3(0.12, 0.35, 0)]]:
+		e._choose(s[0], true)
+		e.place(main.stage_cam.unproject_position(main.model.position + s[1]))
+		await get_tree().create_timer(0.15).timeout
+	print("STICKER ", Profile.stickers)
+	await snap("sticker_editor")
+	main._home()
+	main.turn = 0.3
+	await get_tree().create_timer(0.3).timeout
+	await snap("sticker_menue")
+
+
+## Rückstoß als Bildfolge: einzelner Schuss aus der Hüfte, Feuerstoß im Visier, Nachladen
+func rueck() -> void:
+	var f := await begin()
+	var me := f[0]
+	for id: String in ["shotgun", "rifle", "sniper", "pistol"]:
+		me.spawn_at(Vector3(-22, 0.05, 22), 0.0)
+		me.yaw = -0.6
+		me.unlock_weapon(Data.index(id))
+		await frames(45)
+		me.fire_cd = 0.0
+		var line := ""
+		main.game._host_fire(me, me.get_world_3d().direct_space_state)
+		for i in 41:
+			await frames(1)
+			if i % 3 == 0:
+				line += " %.2f/%.2f°" % [me.view.force, rad_to_deg(me.pitch)]
+			if i in [1, 4, 9, 20]:
+				await snap("rueck_%s_%02d" % [id, i])
+		print("STICKER Rückstoß %s (Waffe/Blick alle 50 ms):%s" % [id, line])
+	Input.action_press("ads")
+	for id: String in ["rifle", "smg"]:
+		me.spawn_at(Vector3(-22, 0.05, 22), 0.0)
+		me.yaw = -0.6
+		me.unlock_weapon(Data.index(id))
+		await frames(45)
+		for i in 60:
+			if i % (8 if id == "rifle" else 5) == 0 and i < 45:
+				me.fire_cd = 0.0
+				main.game._host_fire(me, me.get_world_3d().direct_space_state)
+			await frames(1)
+			if i in [2, 20, 42, 59]:
+				await snap("rueck_ads_%s_%02d" % [id, i])
+	Input.action_release("ads")
+	for id: String in ["rifle", "pistol"]:
+		me.unlock_weapon(Data.index(id))
+		me.ammo[me.weapon_idx] = 1
+		await frames(50)
+		me.start_reload()
+		var n := int(float(me.weapon().reload) * 60.0)
+		for i in n:
+			await frames(1)
+			for k in 4:
+				if i == int(n * [0.1, 0.3, 0.6, 0.82][k]):
+					await snap("rueck_laden_%s_%d" % [id, k])
+
+
+## Leistung je Arena: Zeichenaufrufe, Dreiecke und Rechenzeit der Grafikkarte
+func tempo() -> void:
+	var rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	for a in Data.ARENAS.size():
+		Net.settings.merge({"mode": "dm", "arena": a, "bots": 7, "diff": 1, "minutes": 5, "kill_limit": 50}, true)
+		Net.start_match()
+		await frames(60)
+		var me: Fighter = main.game.local_fighter
+		var gpu := 0.0
+		var calls := 0
+		var tris := 0
+		for i in 40:
+			me.yaw += TAU / 40.0
+			await frames(2)
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(rid) / 40.0
+			calls = maxi(calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+			tris = maxi(tris, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+		print("STICKER %s: %.2f ms, höchstens %d Aufrufe, %d Tsd. Dreiecke, %d MB Grafikspeicher" % [Data.ARENAS[a].name, gpu, calls, tris / 1000, int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576)])
+		var kinds := {}
+		for m: GeometryInstance3D in main.game.find_children("*", "GeometryInstance3D", true, false):
+			if m.is_visible_in_tree():
+				var p: Node = m
+				while p.get_parent() != main.game and not p is Fighter and not p is Gun and p.get_parent() != main.game.arena:
+					p = p.get_parent()
+				var k := "%s/%s" % ["Figur" if p is Fighter else ("Waffe" if p is Gun else "Arena"), m.get_class() + ("+Schatten" if m.cast_shadow != 0 else "")]
+				kinds[k] = int(kinds.get(k, 0)) + ((m as MeshInstance3D).mesh.get_surface_count() if m is MeshInstance3D and m.mesh else 1)
+		var lights: Array = main.game.find_children("*", "Light3D", true, false).filter(func(l: Light3D) -> bool: return l.shadow_enabled and l.is_visible_in_tree())
+		print("STICKER   %s  Lichter mit Schatten: %s" % [kinds, lights.map(func(l: Light3D) -> String: return l.get_class())])
+		await snap("tempo_%d_%s" % [a, RenderingServer.get_current_rendering_method()])

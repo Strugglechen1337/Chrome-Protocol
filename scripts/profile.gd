@@ -1,0 +1,187 @@
+class_name Profile
+## Dauerhafter Fortschritt des Spielers: XP und Stufe, Waffenschmiede und Sticker der eigenen Figur.
+
+const FILE := "user://profil.cfg"
+const MAX_STICKERS := 8
+
+## Lacke für alle Metallteile. pattern: 0 einfarbig, 1 Tarn, 2 Tiger, 3 Waben, 4 Digital, 5 Leiterbahnen, 6 Verlauf
+const PAINTS: Array[Dictionary] = [
+	{"name": "Werk", "level": 1, "a": Color.WHITE, "b": Color.WHITE, "pattern": 0, "gloss": 0.0},
+	{"name": "Nachtblau", "level": 2, "a": Color("1d3f78"), "b": Color("1d3f78"), "pattern": 0, "gloss": 0.35},
+	{"name": "Wüste", "level": 3, "a": Color("a88654"), "b": Color("6b5335"), "pattern": 1, "gloss": 0.0},
+	{"name": "Signalrot", "level": 4, "a": Color("b3161c"), "b": Color("b3161c"), "pattern": 0, "gloss": 0.5},
+	{"name": "Waldtarn", "level": 5, "a": Color("3d5230"), "b": Color("1c2418"), "pattern": 1, "gloss": 0.0},
+	{"name": "Stadt-Digital", "level": 6, "a": Color("8d96a3"), "b": Color("2b323d"), "pattern": 4, "gloss": 0.1},
+	{"name": "Schneeweiß", "level": 7, "a": Color("dfe6ee"), "b": Color("dfe6ee"), "pattern": 0, "gloss": 0.4},
+	{"name": "Neontiger", "level": 8, "a": Color("ff7a14"), "b": Color("120f14"), "pattern": 2, "gloss": 0.35},
+	{"name": "Magenta-Waben", "level": 10, "a": Color("2a1030"), "b": Color("ff2a85"), "pattern": 3, "gloss": 0.5},
+	{"name": "Violett-Digital", "level": 12, "a": Color("7b3dff"), "b": Color("1a1038"), "pattern": 4, "gloss": 0.3},
+	{"name": "Schaltkreis", "level": 14, "a": Color("0c1a1c"), "b": Color("1de9c4"), "pattern": 5, "gloss": 0.4},
+	{"name": "Sonnenuntergang", "level": 16, "a": Color("5b1fd6"), "b": Color("ff5a2c"), "pattern": 6, "gloss": 0.6},
+	{"name": "Eistiger", "level": 18, "a": Color("bff2ff"), "b": Color("14527a"), "pattern": 2, "gloss": 0.55},
+	{"name": "Gold", "level": 20, "a": Color("ffb52e"), "b": Color("ffb52e"), "pattern": 0, "gloss": 1.0},
+]
+const GLOWS: Array[Dictionary] = [
+	{"name": "Werk", "level": 1, "color": Color.WHITE},
+	{"name": "Cyan", "level": 2, "color": Color("19e6ff")},
+	{"name": "Magenta", "level": 3, "color": Color("ff2a85")},
+	{"name": "Giftgrün", "level": 5, "color": Color("4dff3d")},
+	{"name": "Bernstein", "level": 7, "color": Color("ffae1a")},
+	{"name": "Blutrot", "level": 9, "color": Color("ff1e1e")},
+	{"name": "Ultraviolett", "level": 11, "color": Color("8a4dff")},
+	{"name": "Weißglut", "level": 13, "color": Color("fff3dc")},
+]
+## Module tauschen immer einen Vorteil gegen einen Nachteil, damit Stufen kein Match entscheiden.
+const MODS: Array[Dictionary] = [
+	{"name": "Standard", "level": 1, "text": "Unverändert", "f": {}},
+	{"name": "Präzisionslauf", "level": 2, "text": "40 % weniger Streuung, etwas langsamer", "f": {"spread": 0.6, "ads_spread": 0.6, "range": 1.2, "fire_rate": 1.08}},
+	{"name": "Großes Magazin", "level": 4, "text": "35 % mehr Schuss, lädt langsamer", "f": {"mag": 1.35, "reload": 1.22}},
+	{"name": "Schnelllader", "level": 6, "text": "30 % schneller laden, kleineres Magazin", "f": {"reload": 0.7, "mag": 0.8}},
+	{"name": "Rückstoßdämpfer", "level": 8, "text": "Halber Rückstoß, etwas weniger Schaden", "f": {"recoil": 0.5, "climb": 0.5, "damage": 0.95}},
+	{"name": "Überladung", "level": 11, "text": "10 % mehr Schaden, mehr Streuung und Rückstoß", "f": {"damage": 1.1, "spread": 1.35, "ads_spread": 1.35, "recoil": 1.35, "climb": 1.35}},
+]
+## Visiere sind von Anfang an frei. fov: Blickwinkel beim Zielen
+const SIGHTS: Array[Dictionary] = [
+	{"id": "kimme", "name": "Kimme & Korn", "text": "Freie Sicht, wenig Vergrößerung", "fov": 58.0},
+	{"id": "mini", "name": "Mini-Visier", "text": "Klein und schnell, mit Leuchtpunkt", "fov": 54.0},
+	{"id": "holo", "name": "Holo-Visier", "text": "Großes Fenster, holt Gegner näher heran", "fov": 47.0},
+]
+## Waffen mit wechselbarem Visier und was sie ab Werk tragen
+const SIGHT_OF := {"smg": 0, "shotgun": 0, "rifle": 2, "plasma": 1, "rocket": 2}
+const STICKERS: Array[Dictionary] = [
+	{"id": "blitz", "name": "Blitz", "level": 1}, {"id": "smiley", "name": "Smiley", "level": 1},
+	{"id": "stern", "name": "Stern", "level": 1}, {"id": "herz", "name": "Herz", "level": 1},
+	{"id": "eins", "name": "Nummer 1", "level": 2}, {"id": "warnung", "name": "Achtung", "level": 2},
+	{"id": "katze", "name": "Katze", "level": 3}, {"id": "rakete", "name": "Rakete", "level": 3},
+	{"id": "totenkopf", "name": "Totenkopf", "level": 4}, {"id": "flamme", "name": "Flamme", "level": 5},
+	{"id": "strahlung", "name": "Strahlung", "level": 6}, {"id": "auge", "name": "Auge", "level": 7},
+	{"id": "krone", "name": "Krone", "level": 9}, {"id": "gg", "name": "GG", "level": 10},
+	{"id": "ziel", "name": "Fadenkreuz", "level": 12}, {"id": "chip", "name": "Chip", "level": 14},
+]
+
+static var xp := 0
+static var loadout := {}  # Waffen-ID -> {"paint", "glow", "mod"}
+static var stickers: Array = []  # [Motiv, Knochen, Position, Drehung (Quaternion), Größe]
+static var file := FILE
+
+
+static func load_all() -> void:
+	var c := ConfigFile.new()
+	if c.load(file) != OK:
+		return
+	xp = maxi(0, int(c.get_value("profil", "xp", 0)))
+	loadout = clean_loadout(c.get_value("profil", "waffen", {}))
+	stickers = clean_stickers(c.get_value("profil", "sticker", []))
+
+
+static func save_all() -> void:
+	var c := ConfigFile.new()
+	c.set_value("profil", "xp", xp)
+	c.set_value("profil", "waffen", loadout)
+	c.set_value("profil", "sticker", stickers)
+	c.save(file)
+
+
+## XP, die Stufe n insgesamt braucht
+static func need(level_: int) -> int:
+	var n := level_ - 1
+	return n * 500 + n * (n - 1) * 90
+
+
+static func level_of(points: int) -> int:
+	var l := 1
+	while l < 99 and points >= need(l + 1):
+		l += 1
+	return l
+
+
+static func level() -> int:
+	return level_of(xp)
+
+
+## Fortschritt innerhalb der Stufe, 0 bis 1
+static func progress() -> float:
+	var l := level()
+	return clampf(float(xp - need(l)) / float(need(l + 1) - need(l)), 0.0, 1.0)
+
+
+static func reward(kills: int, heads: int, won: bool, finished: bool) -> Array:
+	var rows := [["%d Eliminierungen" % kills, kills * 100], ["%d Kopftreffer-Kills" % heads, heads * 50]]
+	if finished:
+		rows.append(["Match beendet", 150])
+	if won:
+		rows.append(["Sieg", 300])
+	return rows.filter(func(r: Array) -> bool: return int(r[1]) > 0)
+
+
+static func total(rows: Array) -> int:
+	return rows.reduce(func(sum: int, r: Array) -> int: return sum + int(r[1]), 0)
+
+
+## Alles, was zwischen zwei Stufen neu dazugekommen ist
+static func unlocked(before: int, after: int) -> Array[String]:
+	var out: Array[String] = []
+	for kind in [["Lack", PAINTS], ["Leuchtfarbe", GLOWS], ["Modul", MODS], ["Sticker", STICKERS]]:
+		for e: Dictionary in kind[1]:
+			if int(e.level) > before and int(e.level) <= after:
+				out.append("%s: %s" % [kind[0], e.name])
+	return out
+
+
+## Welches Visier auf der Waffe sitzt, -1 = fest eingebaut
+static func sight(id: String, look_: Dictionary) -> int:
+	return clampi(int(look_.get("sight", SIGHT_OF[id])), 0, SIGHTS.size() - 1) if SIGHT_OF.has(id) else -1
+
+
+static func look(id: String) -> Dictionary:
+	return loadout.get(id, {"paint": 0, "glow": 0, "mod": 0})
+
+
+## Bots tragen eigene Lacke, aber keine Module
+static func bot_look() -> Dictionary:
+	var l := {"paint": randi() % PAINTS.size() if randf() < 0.6 else 0, "glow": randi() % GLOWS.size() if randf() < 0.5 else 0, "mod": 0}
+	var out := {}
+	for w in Data.WEAPONS:
+		out[w.id] = l
+	return out
+
+
+## Fremde und gespeicherte Angaben prüfen, damit nichts Ungültiges im Match landet
+static func clean_loadout(v: Variant) -> Dictionary:
+	var out := {}
+	if v is Dictionary:
+		for w in Data.WEAPONS:
+			var d: Variant = v.get(w.id)
+			if d is Dictionary:
+				out[w.id] = {
+					"paint": clampi(_int(d.get("paint")), 0, PAINTS.size() - 1),
+					"glow": clampi(_int(d.get("glow")), 0, GLOWS.size() - 1),
+					"mod": 0 if w.id == "blade" else clampi(_int(d.get("mod")), 0, MODS.size() - 1),
+				}
+				if SIGHT_OF.has(w.id) and d.has("sight"):
+					out[w.id].sight = clampi(_int(d.sight), 0, SIGHTS.size() - 1)
+	return out
+
+
+static func clean_stickers(v: Variant) -> Array:
+	var out := []
+	if v is Array:
+		for s: Variant in v:
+			if out.size() >= MAX_STICKERS:
+				break
+			if s is Array and s.size() == 5 and s[2] is Vector3 and s[3] is Quaternion and s[2].is_finite() and s[3].is_finite() and s[3].length() > 0.1 and (s[4] is float or s[4] is int):
+				out.append([clampi(_int(s[0]), 0, STICKERS.size() - 1), str(s[1]).substr(0, 32), s[2].limit_length(2.0), s[3].normalized(), clampf(float(s[4]), 0.04, 0.4)])
+	return out
+
+
+static func _int(v: Variant) -> int:
+	return int(v) if v is int or v is float else 0
+
+
+## Waffenwerte mit eingebautem Modul
+static func tuned(w: Dictionary, look_: Dictionary) -> Dictionary:
+	var out := w.duplicate()
+	var f: Dictionary = MODS[clampi(int(look_.get("mod", 0)), 0, MODS.size() - 1)].f
+	for k in f:
+		out[k] = maxi(1, roundi(float(w[k]) * f[k])) if k == "mag" else float(w[k]) * float(f[k])
+	return out

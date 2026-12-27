@@ -5,9 +5,14 @@ extends Node3D
 signal ended(result: Dictionary)
 signal kill_event(killer: String, victim: String, weapon: String)
 signal banner_event(title: String, subtitle: String, color: Color)
+signal aborted
 
 var active := false
-var paused := false
+var paused := false:
+	set(v):
+		paused = v
+		if controls:
+			controls.menu_open = v
 var mode := "dm"
 var arena_idx := 0
 var diff := 1
@@ -22,8 +27,6 @@ var local_fighter: Fighter
 var _projectiles: Array[Dictionary] = []
 var _fx_nodes: Array[Dictionary] = []
 var _sync_t := 0.0
-var _input_t := 0.0
-var _last_fire_held := false
 var _hit_marker_t := 0.0
 var _kill_marker_t := 0.0
 var _over := false
@@ -44,8 +47,6 @@ func start(cfg: Dictionary) -> void:
 	time_left = float(int(cfg.get("minutes", 5)) * 60)
 	kill_limit = int(cfg.get("kill_limit", 15))
 	_sync_t = 0.0
-	_input_t = 0.0
-	_last_fire_held = false
 
 	arena = Arena.new()
 	add_child(arena)
@@ -111,10 +112,34 @@ func peer_left(id: int) -> void:
 	if not active:
 		return
 	for f in fighters:
-		if f.peer == id:
+		if f.peer == id and not f.is_local:
 			f.peer = 0
 			f.is_bot = true
 			f.pname += " (KI)"
+
+
+## Verlässt das laufende Match. Geht der Gastgeber, endet es für alle, sonst übernimmt ein Bot die Figur.
+func leave_match() -> void:
+	if Net.online and active:
+		if Net.is_host():
+			_rpc_abort.rpc()
+		else:
+			_rpc_left_match.rpc_id(1)
+	stop()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_abort() -> void:
+	if active:
+		stop()
+		Net.in_match = false
+		aborted.emit()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_left_match() -> void:
+	if Net.is_host():
+		peer_left(multiplayer.get_remote_sender_id())
 
 
 func me() -> Fighter:
@@ -141,7 +166,7 @@ func ranked_fighters() -> Array[Fighter]:
 
 
 func _physics_process(dt: float) -> void:
-	if not active or _over:
+	if not active or _over or (paused and not Net.online):
 		return
 	_hit_marker_t = maxf(0.0, _hit_marker_t - dt)
 	_kill_marker_t = maxf(0.0, _kill_marker_t - dt)
@@ -185,7 +210,7 @@ func _apply_aim_assist(f: Fighter, dt: float) -> void:
 		if dist > 42.0 or dist < 1.2:
 			continue
 		var d := fwd.dot(to / dist)
-		if d > best_dot:
+		if d > best_dot and _clear_line(eye, eye + to):
 			best_dot = d
 			best = other
 	if best:
@@ -196,6 +221,10 @@ func _apply_aim_assist(f: Fighter, dt: float) -> void:
 		var strength := (4.8 if f.ads else 2.6) * dt
 		f.yaw = lerp_angle(f.yaw, want_yaw, clampf(strength, 0.0, 0.28))
 		f.pitch = lerpf(f.pitch, want_pitch, clampf(strength, 0.0, 0.28))
+
+
+func _clear_line(from: Vector3, to: Vector3) -> bool:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1)).is_empty()
 
 
 func _host_step(dt: float, local_cmd: Dictionary) -> void:
@@ -256,8 +285,11 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 			want_dash = bool(f.remote_input.dash)
 			want_reload = bool(f.remote_input.reload)
 			f.remote_input.jump = false
-			f.remote_input.dash = false
 			f.remote_input.reload = false
+			# Dash kurz vormerken: Trifft er minimal vor Ablauf der Abklingzeit ein, geht er nicht verloren.
+			f.remote_input.dash_t = maxf(0.0, f.remote_input.dash_t - dt)
+			if f.dash_cd <= dt or f.remote_input.dash_t <= 0.0:
+				f.remote_input.dash = false
 
 		if want_reload:
 			f.start_reload()
@@ -266,10 +298,10 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 		# Fire weapon
 		var w := f.weapon()
 		var can_trigger := want_fire
-		if f.is_local and not bool(w.auto):
-			can_trigger = want_fire and not _last_fire_held
-		if f.is_local:
-			_last_fire_held = want_fire
+		if not f.is_bot:
+			if not bool(w.auto):
+				can_trigger = want_fire and not f.trigger_held
+			f.trigger_held = want_fire
 		if can_trigger and f.fire_cd <= 0.0 and f.reload_t <= 0.0:
 			if f.ammo[f.weapon_idx] <= 0:
 				f.start_reload()
@@ -293,7 +325,7 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 			_sync_t = 1.0 / 30.0
 			var pack: Array = []
 			for f in fighters:
-				pack.append([f.fid, f.global_position, f.yaw, f.pitch, f.hp, f.shield, f.alive, f.weapon_idx, f.kills, f.deaths, f.gg_tier, f.ammo[f.weapon_idx]])
+				pack.append([f.fid, f.global_position, f.yaw, f.pitch, f.hp, f.shield, f.alive, f.weapon_idx, f.kills, f.deaths, f.gg_tier, f.ammo[f.weapon_idx], f.reload_t, f.respawn_t])
 			_rpc_snapshot.rpc(time_left, pack)
 
 
@@ -308,14 +340,13 @@ func _client_step(dt: float, local_cmd: Dictionary) -> void:
 			elif err > 0.25:
 				local_fighter.global_position = local_fighter.global_position.lerp(local_fighter.net_pos, clampf(8.0 * dt, 0.0, 1.0))
 
-		_input_t -= dt
-		if _input_t <= 0.0:
-			_input_t = 1.0 / 45.0
-			var mv: Vector2 = local_cmd.get("move", Vector2.ZERO)
-			_rpc_client_input.rpc_id(1, mv, local_fighter.yaw, local_fighter.pitch,
-				bool(local_cmd.get("fire", false)), local_fighter.ads,
-				bool(local_cmd.get("jump", false)), bool(local_cmd.get("dash", false)),
-				bool(local_cmd.get("reload", false)), local_fighter.weapon_idx)
+		var mv: Vector2 = local_cmd.get("move", Vector2.ZERO)
+		_rpc_client_input.rpc_id(1, mv, local_fighter.yaw, local_fighter.pitch,
+			bool(local_cmd.get("fire", false)), local_fighter.ads,
+			bool(local_cmd.get("jump", false)), local_fighter.weapon_idx)
+		# Einmalige Tastendrücke gehen gesichert raus, sonst verschluckt ein verlorenes Paket den Dash.
+		if local_fighter.alive and (bool(local_cmd.get("dash", false)) or bool(local_cmd.get("reload", false))):
+			_rpc_client_press.rpc_id(1, bool(local_cmd.dash), bool(local_cmd.reload))
 
 	for f in fighters:
 		if not f.is_local:
@@ -323,8 +354,8 @@ func _client_step(dt: float, local_cmd: Dictionary) -> void:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _rpc_client_input(mv: Vector2, yaw: float, pitch: float, fire: bool, ads: bool, jump: bool, dash: bool, reload: bool, wep: int) -> void:
-	if not Net.is_host():
+func _rpc_client_input(mv: Vector2, yaw: float, pitch: float, fire: bool, ads: bool, jump: bool, wep: int) -> void:
+	if not Net.is_host() or not (mv.is_finite() and is_finite(yaw) and is_finite(pitch)):
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	for f in fighters:
@@ -335,9 +366,21 @@ func _rpc_client_input(mv: Vector2, yaw: float, pitch: float, fire: bool, ads: b
 			f.remote_input.fire = fire
 			f.remote_input.ads = ads
 			f.remote_input.jump = f.remote_input.jump or jump
-			f.remote_input.dash = f.remote_input.dash or dash
-			f.remote_input.reload = f.remote_input.reload or reload
 			f.remote_input.weapon = wep
+			return
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_client_press(dash: bool, reload: bool) -> void:
+	if not Net.is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	for f in fighters:
+		if f.peer == sender:
+			if dash:
+				f.remote_input.dash = true
+				f.remote_input.dash_t = 0.2
+			f.remote_input.reload = f.remote_input.reload or reload
 			return
 
 
@@ -363,8 +406,11 @@ func _rpc_snapshot(t_left: float, pack: Array) -> void:
 		f.kills = int(item[8])
 		f.deaths = int(item[9])
 		f.gg_tier = int(item[10])
-		if f.is_local and f.weapon_idx < f.ammo.size():
-			f.ammo[f.weapon_idx] = int(item[11])
+		if f.is_local:
+			f.respawn_t = float(item[13])
+			if int(item[7]) == f.weapon_idx:
+				f.ammo[f.weapon_idx] = int(item[11])
+				f.reload_t = float(item[12])
 
 
 func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
@@ -485,11 +531,17 @@ func _step_projectiles(dt: float, space: PhysicsDirectSpaceState3D) -> void:
 				_rpc_explode_fx.rpc(impact, int(p.weapon))
 			if owner:
 				var radius := float(w.splash)
+				var direct: Fighter = hit.collider if not hit.is_empty() and hit.collider is Fighter else null
+				if direct:
+					_damage_fighter(direct, owner, float(w.damage), str(w.name))
+				# Etwas vor der Wand messen, damit die Explosion nicht im Hindernis steckt
+				var center: Vector3 = impact + hit.normal * 0.12 if not hit.is_empty() else impact
 				for f in fighters:
-					if not f.alive:
+					if not f.alive or f == direct:
 						continue
-					var d := f.global_position.distance_to(impact)
-					if d <= radius:
+					var body := f.body_point(center)
+					var d := body.distance_to(center)
+					if d <= radius and (_clear_line(center, body) or _clear_line(center, f.eye_pos())):
 						var falloff := clampf(1.0 - (d / (radius * 1.15)), 0.25, 1.0)
 						var mult := 0.45 if f == owner else 1.0
 						if f != owner or d < radius * 0.65:
@@ -562,6 +614,24 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 				_rpc_kill_feed.rpc(victim.pname, victim.pname, "Selbsteliminierung")
 
 
+func _pickup_note(kind: String) -> void:
+	Sfx.play("pickup", -2.0)
+	var label := "+45 HP" if kind == "health" else ("+SCHILD VOLL" if kind == "shield" else ("RAIL-V8 AUFGENOMMEN!" if kind == "railgun" else "HYDRA-RL AUFGENOMMEN!"))
+	banner_event.emit("PICKUP", label, Ui.GREEN)
+
+
+## Mitspieler schalten die Waffe bei sich frei, sonst könnten sie sie nie auswählen.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_got_pickup(kind: String) -> void:
+	if not active or not is_instance_valid(local_fighter):
+		return
+	if kind == "railgun":
+		local_fighter.unlock_weapon(5)
+	elif kind == "rocket":
+		local_fighter.unlock_weapon(6)
+	_pickup_note(kind)
+
+
 func _apply_pickup(f: Fighter, p: Dictionary) -> void:
 	var used := false
 	match str(p.kind):
@@ -586,9 +656,9 @@ func _apply_pickup(f: Fighter, p: Dictionary) -> void:
 	p.active = false
 	p.timer = 14.0 if p.kind in ["railgun", "rocket"] else 10.0
 	if f.is_local:
-		Sfx.play("pickup", -2.0)
-		var label := "+45 HP" if p.kind == "health" else ("+SCHILD VOLL" if p.kind == "shield" else ("RAIL-V8 AUFGENOMMEN!" if p.kind == "railgun" else "HYDRA-RL AUFGENOMMEN!"))
-		banner_event.emit("PICKUP", label, Ui.GREEN)
+		_pickup_note(str(p.kind))
+	elif Net.online and f.peer > 1:
+		_rpc_got_pickup.rpc_id(f.peer, str(p.kind))
 	if Net.online:
 		_rpc_pickup_state.rpc(p.id, false)
 
@@ -815,16 +885,18 @@ func _finish_match(forced_winner: Fighter = null) -> void:
 	}
 	if Net.online:
 		_rpc_match_over.rpc(res)
-	else:
-		_emit_over(res)
+	# Erst nach dem laufenden Physikschritt aufräumen, der noch über Figuren und Geschosse läuft
+	_emit_over.call_deferred(res)
 
 
-@rpc("authority", "call_local", "reliable")
+@rpc("authority", "call_remote", "reliable")
 func _rpc_match_over(res: Dictionary) -> void:
 	_emit_over(res)
 
 
 func _emit_over(res: Dictionary) -> void:
+	if not active:
+		return
 	_over = true
 	Net.in_match = false
 	Sfx.play("win", -2.0, 0.0)

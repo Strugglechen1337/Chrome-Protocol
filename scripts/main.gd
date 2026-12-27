@@ -63,6 +63,7 @@ func _ready() -> void:
 	controls.hide()
 	game.controls = controls
 	game.ended.connect(_ended)
+	game.aborted.connect(_aborted)
 	controls.pause_pressed.connect(_pause)
 	controls.chat_pressed.connect(_talk)
 	Net.begin.connect(_begin)
@@ -720,6 +721,8 @@ func _chatted(who: String, text: String, _id: int) -> void:
 func _append_chat(who: String, text: String) -> void:
 	if not is_instance_valid(chat_text):
 		return
+	text = text.replace("[", "[lb]")
+	who = who.replace("[", "[lb]")
 	if who.is_empty():
 		chat_text.append_text("[color=#7d98b3]%s[/color]\n" % text)
 	else:
@@ -866,7 +869,7 @@ func _pause() -> void:
 		if is_instance_valid(popup):
 			popup.queue_free()
 			popup = null
-		game.stop()
+		game.leave_match()
 		hud.hide()
 		controls.hide()
 		Net.in_match = false
@@ -875,6 +878,18 @@ func _pause() -> void:
 		else:
 			_home()))
 	b_cont.grab_focus.call_deferred()
+
+
+func _aborted() -> void:
+	for c: Variant in [popup, talk_box]:
+		if is_instance_valid(c):
+			c.queue_free()
+	popup = null
+	talk_box = null
+	hud.hide()
+	controls.hide()
+	_lobby()
+	Net.note("Der Gastgeber hat das Match beendet.")
 
 
 func _talk() -> void:

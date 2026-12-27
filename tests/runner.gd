@@ -1,5 +1,5 @@
 extends Node
-## Automatisierter Testläufer für Chrome Protocol (--test=all | unit | dm | gungame).
+## Automatisierter Testläufer für Chrome Protocol (--test=all | unit | regeln | dm | gungame | host | client).
 
 var main: Node
 var kind := "all"
@@ -26,6 +26,23 @@ func _start() -> void:
 	if kind == "unit":
 		_finish()
 		return
+	if kind in ["host", "client"]:
+		var pair: Node = load("res://tests/zuzweit.gd").new()
+		pair.main = main
+		pair.kind = kind
+		pair.check = _assert
+		pair.finish = _finish
+		add_child(pair)
+		return
+	if kind in ["all", "regeln"]:
+		var rules: Node = load("res://tests/regeln.gd").new()
+		rules.main = main
+		rules.check = _assert
+		add_child(rules)
+		await rules.run()
+		if kind == "regeln":
+			_finish()
+			return
 	_start_dm()
 
 

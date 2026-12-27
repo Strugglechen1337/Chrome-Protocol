@@ -90,7 +90,8 @@ Gebaut mit **Godot 4.7.2** (Jolt Physics, Vulkan Forward+ / Mobile) und **Blende
 python tools/make_assets.py                                  # Icons & prozedurale Audio-Assets erzeugen
 blender -b --factory-startup -P tools/blender/build_assets.py # Alle 17 realistischen 3D-GLB-Modelle bauen
 tools/build.sh 0.2.0                                         # Windows-ZIP und Android-APK nach build/ bauen
-godot --headless --fixed-fps 60 --path . -- --test=all       # Automatisierte Unit-, Deathmatch- & Gun-Game-Tests
+godot --headless --fixed-fps 60 --path . -- --test=all       # Automatisierte Unit-, Regel-, Deathmatch- & Gun-Game-Tests
+tests/zuzweit.sh                                             # Netzwerkspiel mit zwei Programmen auf einem Rechner
 ```
 
 ---

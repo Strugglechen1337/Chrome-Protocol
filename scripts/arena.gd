@@ -477,10 +477,10 @@ func _build_neon_sector(c1: Color, c2: Color, mode: String) -> void:
 		_add_pickup(Vector3(0, 4.0, 18.5), "health")
 
 	spawns = [
-		{"pos": Vector3(-22, 0.2, -22), "yaw": -PI * 0.25},
-		{"pos": Vector3(22, 0.2, 22), "yaw": PI * 0.75},
-		{"pos": Vector3(-22, 0.2, 22), "yaw": -PI * 0.75},
-		{"pos": Vector3(22, 0.2, -22), "yaw": PI * 0.25},
+		{"pos": Vector3(-22, 0.2, -22), "yaw": -PI * 0.75},
+		{"pos": Vector3(22, 0.2, 22), "yaw": PI * 0.25},
+		{"pos": Vector3(-22, 0.2, 22), "yaw": -PI * 0.25},
+		{"pos": Vector3(22, 0.2, -22), "yaw": PI * 0.75},
 		{"pos": Vector3(0, 4.2, -20), "yaw": PI},
 		{"pos": Vector3(0, 4.2, 20), "yaw": 0.0},
 		{"pos": Vector3(-20.5, 4.2, 0), "yaw": -PI * 0.5},
@@ -610,10 +610,10 @@ func _build_data_core(c1: Color, c2: Color, mode: String) -> void:
 		_add_pickup(Vector3(19, 4.2, 0), "shield")
 
 	spawns = [
-		{"pos": Vector3(-21, 0.2, -21), "yaw": -PI * 0.25},
-		{"pos": Vector3(21, 0.2, 21), "yaw": PI * 0.75},
-		{"pos": Vector3(-21, 0.2, 21), "yaw": -PI * 0.75},
-		{"pos": Vector3(21, 0.2, -21), "yaw": PI * 0.25},
+		{"pos": Vector3(-21, 0.2, -21), "yaw": -PI * 0.75},
+		{"pos": Vector3(21, 0.2, 21), "yaw": PI * 0.25},
+		{"pos": Vector3(-21, 0.2, 21), "yaw": -PI * 0.25},
+		{"pos": Vector3(21, 0.2, -21), "yaw": PI * 0.75},
 		{"pos": Vector3(0, 4.4, -19), "yaw": PI},
 		{"pos": Vector3(0, 4.4, 19), "yaw": 0.0},
 		{"pos": Vector3(-19, 4.4, 0), "yaw": -PI * 0.5},

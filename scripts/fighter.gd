@@ -19,7 +19,11 @@ var pname := "Runner"
 var skin_idx := 0
 var is_local := false
 var is_bot := false
-var alive := true
+var alive := true:
+	set(v):
+		alive = v
+		collision_layer = 2 if v else 0  # Tote sind unsichtbar und dürfen keine Schüsse abfangen
+var trigger_held := false
 var respawn_t := 0.0
 
 var hp := MAX_HP
@@ -50,7 +54,7 @@ var net_yaw := 0.0
 var net_pitch := 0.0
 
 # Latest received client input (host-side)
-var remote_input := {"move": Vector2.ZERO, "yaw": 0.0, "pitch": 0.0, "fire": false, "ads": false, "jump": false, "dash": false, "reload": false, "weapon": 0}
+var remote_input := {"move": Vector2.ZERO, "yaw": 0.0, "pitch": 0.0, "fire": false, "ads": false, "jump": false, "dash": false, "dash_t": 0.0, "reload": false, "weapon": 0}
 
 # Bot AI state
 var _bot_goal := Vector3.ZERO
@@ -439,6 +443,11 @@ func eye_pos() -> Vector3:
 	return global_position + Vector3(0, EYE_HEIGHT, 0)
 
 
+## Nächster Punkt auf der Körperachse, damit Explosionen nicht nur die Füße messen.
+func body_point(from: Vector3) -> Vector3:
+	return Vector3(global_position.x, clampf(from.y, global_position.y + 0.2, global_position.y + 1.6), global_position.z)
+
+
 func aim_dir() -> Vector3:
 	return (Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD).normalized()
 
@@ -507,12 +516,14 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 		# Patrol arena waypoints (or seek health when hurt)
 		if _bot_repath <= 0.0 or global_position.distance_to(_bot_goal) < 2.6:
 			_bot_repath = randf_range(2.2, 4.5)
+			var heal := false
 			if hp < 55.0 and arena:
 				for p in arena.pickups:
 					if p.active and p.kind == "health":
 						_bot_goal = p.pos
+						heal = true
 						break
-			if arena and not arena.waypoints.is_empty():
+			if not heal and arena and not arena.waypoints.is_empty():
 				if _bot_goal == Vector3.ZERO or global_position.distance_to(_bot_goal) < 3.0 or randf() < 0.75:
 					_bot_goal = arena.waypoints[randi() % arena.waypoints.size()]
 		var to_g := _bot_goal - global_position

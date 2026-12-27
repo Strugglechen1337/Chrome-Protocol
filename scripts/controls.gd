@@ -14,6 +14,10 @@ static var pad_sens := 1.0
 static var invert_y := false
 static var aim_assist := true
 
+var menu_open := false:  # Pause oder Chat offen: Spieltasten ruhen, Tippen und Klicken gehören dem Menü
+	set(v):
+		menu_open = v
+		_drop_input()
 var device := "keys"
 var move_stick_id := -1
 var move_base := Vector2.ZERO
@@ -157,11 +161,11 @@ func _input(e: InputEvent) -> void:
 		look_touch_id = -1
 		move_vec = Vector2.ZERO
 		held.clear()
-		if is_visible_in_tree():
+		if is_visible_in_tree() and not menu_open:
 			set_mouse_captured(device == "keys")
 		queue_redraw()
 
-	if not is_visible_in_tree():
+	if not is_visible_in_tree() or menu_open:
 		return
 
 	if e.is_action_pressed("pause"):
@@ -241,6 +245,20 @@ func _handle_touch(id: int, p: Vector2, down: bool) -> void:
 		look_touch_id = id
 
 
+func _drop_input() -> void:
+	_mouse_delta = Vector2.ZERO
+	look_delta = Vector2.ZERO
+	_jump_queued = false
+	_dash_queued = false
+	_reload_queued = false
+	_weapon_step = 0
+	_weapon_direct = -1
+	move_stick_id = -1
+	look_touch_id = -1
+	move_vec = Vector2.ZERO
+	held.clear()
+
+
 func _on(action: String) -> bool:
 	return Input.is_action_pressed(action) or action in held.values()
 
@@ -262,13 +280,7 @@ func read_frame(dt: float, ads_active: bool) -> Dictionary:
 		"weapon_direct": -1,
 	}
 	if not is_visible_in_tree():
-		_mouse_delta = Vector2.ZERO
-		look_delta = Vector2.ZERO
-		_jump_queued = false
-		_dash_queued = false
-		_reload_queued = false
-		_weapon_step = 0
-		_weapon_direct = -1
+		_drop_input()
 		return out
 
 	var mx := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")

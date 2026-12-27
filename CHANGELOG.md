@@ -1,5 +1,12 @@
 # Changelog
 
+## Unveröffentlicht
+
+- **Netzwerkspiel:** Dash und Nachladen gehen bei Mitspielern nicht mehr verloren, Rail-V8 und Hydra-RL sind nach dem Aufsammeln auch für sie nutzbar, halbautomatische Waffen feuern bei allen gleich. Verlässt der Gastgeber das Match, kehren alle in die Lobby zurück; steigt ein Mitspieler aus, übernimmt ein Bot. Alle Geräte brauchen dieselbe Version.
+- **Treffer:** Volltreffer mit Plasma und Rakete machen vollen Schaden, Wände schützen vor Explosionen, ausgeschaltete Runner fangen keine Schüsse mehr ab.
+- **Bedienung:** Die Pause hält das Solospiel wirklich an, im Match-Chat lässt sich jeder Buchstabe tippen, die Zielhilfe zieht nicht mehr durch Wände.
+- **Arenen:** Alle Startpunkte schauen zur Mitte.
+
 ## 0.2.0 — Realistische Grafik-, PBR- & Blender-3D-Überarbeitung
 
 - **Eigene realistische 3D-Modelle (Blender 5.2.3):** Detaillierter taktischer Cyber-Runner mit Ballistikhelm, gewölbtem Visier, Brustpanzer, Magazintaschen & Kampfstiefeln, alle 8 detaillierten 3D-Cyberpunk-Waffen (Optiken, Rails, Läufe, Plasma-Spulen, Railgun-Schienen, Raketenwerfer, Thermo-Katana) sowie Straßenlaternen, 42U-Server-Racks, HVAC-Klimaanlagen und Grav-Sprungfelder.

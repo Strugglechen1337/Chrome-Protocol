@@ -12,7 +12,7 @@ signal late_player_joined(entry: Dictionary)
 const PORT := 47820
 const FIND_PORT := 47821
 const MAX_PLAYERS := 8
-const MAGIC := "CHROMEPROT1"
+const MAGIC := "CHROMEPROT2"
 
 var players := {}  # peer_id -> {name, skin, ready, sys}
 var me := {"name": "Runner", "skin": 0, "ready": false, "sys": "pc"}
@@ -311,6 +311,11 @@ func _chat(id: int, who: String, text: String) -> void:
 	if chat_log.size() > 60:
 		chat_log.pop_front()
 	chatted.emit(who, text, id)
+
+
+## Hinweis nur auf diesem Gerät
+func note(text: String) -> void:
+	_chat(0, "", text)
 
 
 func start_match() -> void:

@@ -36,7 +36,7 @@ const SKINS: Array[Dictionary] = [
 	{"name": "Magenta Viper", "crew": "Street Samurai", "body": Color("21152b"), "armor": Color("3c244d"), "visor": Color("ff2a85"), "trim": Color("ff4da6")},
 	{"name": "Chrome Ronin", "crew": "Solo", "body": Color("252b34"), "armor": Color("7d8b9e"), "visor": Color("ffb833"), "trim": Color("ffd166")},
 	{"name": "Volt Hacker", "crew": "Ghost Ops", "body": Color("122623"), "armor": Color("204740"), "visor": Color("33ff99"), "trim": Color("00e68a")},
-	{"name": "Crimson Proxy", "crew": "Arasaka Ex", "body": Color("261217"), "armor": Color("4a1e28"), "visor": Color("ff3b3b"), "trim": Color("ff6644")},
+	{"name": "Crimson Proxy", "crew": "Ex-Konzern", "body": Color("261217"), "armor": Color("4a1e28"), "visor": Color("ff3b3b"), "trim": Color("ff6644")},
 	{"name": "Ultraviolet", "crew": "Syndikat", "body": Color("181430"), "armor": Color("2f2559"), "visor": Color("a855ff"), "trim": Color("00f0ff")},
 ]
 

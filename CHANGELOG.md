@@ -2,6 +2,7 @@
 
 ## 0.4.0 — Butterweiche 120-Hz-Steuerung, diskrete Controller-Zielhilfe, Cyber-Radar & Schießstand
 
+- **Linux:** Das Spiel gibt es jetzt auch für Linux (64 Bit), mit eigenem Updater und gemeinsam spielbar mit Windows und Android.
 - **Butterweiches Spielgefühl (120/144 Hz):** 3D-Physik-Interpolation (`physics_interpolation=true`) aktiviert und Kamera-Blicksteuerung auf volle Display-Framerate (`_process`) umgestellt. Auf Android / AYN Thor lässt sich jetzt die Ziel-Bildrate zwischen **60, 90 und 120 FPS** wählen.
 - **Ausgewogeneres Tempo & Bewegung:** Grundtempo von hektischen 8,6 m/s auf taktische **6,2 m/s** gesenkt, mit sanftem automatischem Vorwärts-Sprint (**7,6 m/s**), ruhigerem Seitwärts-/Rückwärtstempo, geschmeidigerem Dash (**15,8 m/s**), framerate-unabhängiger Beschleunigung und **Jump-Buffering** (0,13 s).
 - **Diskrete Controller-Zielhilfe (3 Stufen: Aus / Diskret / Standard):** Sanfte Ziel-Verlangsamung (Aim Friction) über Gegnern + ganz dezente Mitführung **nur bei aktiver Stick-Eingabe** (im Stand bewegt sich die Kamera nie von allein) + feine Dual-Zone-Stick-Kurve (`pow 2.2` innen, Turn-Boost am Anschlag) + leichtes Stick-Smoothing.

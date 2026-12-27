@@ -1,11 +1,11 @@
 class_name UpdateInstall
 extends Node
-## Installiert heruntergeladene Releases auf Windows (atomarer EXE/PCK-Tausch) und Android (System-Installer).
+## Installiert heruntergeladene Releases auf Windows und Linux (atomarer Tausch von Programm und PCK) und Android (System-Installer).
 
 const NEW := "neu"
-const FILES := {"Windows": "windows-x86_64.zip", "Android": ".apk"}
+const FILES := {"Windows": "windows-x86_64.zip", "Linux": "linux-x86_64.zip", "Android": ".apk"}
 const PACKAGE := "org.chromeprotocol.game"
-const PROGRAM := {"Windows": "exe"}
+const PROGRAM := {"Windows": "exe", "Linux": "x86_64"}
 const PATIENCE := 30.0
 
 signal unpacked(program: String)

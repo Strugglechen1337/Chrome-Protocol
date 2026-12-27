@@ -1,0 +1,58 @@
+# Startet die veröffentlichte Linux-Fassung auf Ubuntu, spielt sie kurz an und lässt sie sich selbst aktualisieren.
+name: Linux-Fassung prüfen
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release, zum Beispiel v0.3.0
+        required: true
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      DISPLAY: ":7"
+    steps:
+      - name: Bildschirm und Grafiktreiber
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb mesa-vulkan-drivers libvulkan1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0 xdotool imagemagick > /dev/null
+          Xvfb :7 -screen 0 1280x720x24 > /dev/null 2>&1 &
+      - name: Laden und entpacken
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*linux-x86_64.zip' -O spiel.zip
+          mkdir spiel bilder && unzip -q spiel.zip -d spiel && ls -la spiel
+          test -x spiel/ChromeProtocol.x86_64
+      - name: Menü und Match
+        run: |
+          cd spiel
+          ./ChromeProtocol.x86_64 --resolution 1280x720 > ../lauf.log 2>&1 & p=$!
+          sleep 40; import -window root ../bilder/1-menue.png
+          xdotool key Return; sleep 8; import -window root ../bilder/2-solo.png
+          kill -0 $p; kill $p; wait $p || true
+          cat ../lauf.log; ! grep -E "SCRIPT ERROR|Failed loading|Can't load" ../lauf.log
+      - name: Selbst-Update
+        run: |
+          cd spiel
+          # Gibt sich als ältere Version aus, damit das echte Release als Update erscheint
+          printf '[application]\nconfig/version="0.0.1"\n' > override.cfg
+          sha256sum ChromeProtocol.* | tee ../vorher.txt; touch -d 2020-01-01 ChromeProtocol.*
+          ./ChromeProtocol.x86_64 --resolution 1280x720 > ../update.log 2>&1 &
+          sleep 40; import -window root ../bilder/3-update.png
+          xdotool key Return
+          for i in $(seq 60); do sleep 3; [ -n "$(find . -name ChromeProtocol.pck -newermt 2021-01-01)" ] && break; done
+          sleep 25; import -window root ../bilder/4-danach.png
+          ls -la --time-style=full-iso; pgrep -af ChromeProtocol
+          test -n "$(find . -name ChromeProtocol.x86_64 -newermt 2021-01-01)"; test -x ChromeProtocol.x86_64
+          sha256sum -c ../vorher.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder
+          path: |
+            bilder
+            *.log

@@ -3,13 +3,13 @@
 <h1 align="center">CHROME PROTOCOL</h1>
 
 <p align="center">
-<b>Cyberpunk-Arena-Shooter für Windows und Android, auch für den AYN Thor.</b><br>
+<b>Cyberpunk-Arena-Shooter für Windows, Linux und Android, auch für den AYN Thor.</b><br>
 Bis zu acht Runner, sechs Arenen, neun Waffen. Allein gegen Bots oder zusammen im WLAN und übers Internet.
 </p>
 
 <p align="center">
 <a href="https://github.com/Strugglechen1337/Chrome-Protocol/releases/latest"><img src="https://img.shields.io/github/v/release/Strugglechen1337/Chrome-Protocol?style=for-the-badge&label=Version&color=00d9ff&labelColor=0b1220" alt="Neueste Version"></a>
-<img src="https://img.shields.io/badge/Windows%20%2B%20Android-gemeinsam%20spielen-ff2d9a?style=for-the-badge&labelColor=0b1220" alt="Windows und Android spielen gemeinsam">
+<img src="https://img.shields.io/badge/Windows%20%2B%20Linux%20%2B%20Android-gemeinsam%20spielen-ff2d9a?style=for-the-badge&labelColor=0b1220" alt="Windows, Linux und Android spielen gemeinsam">
 <img src="https://img.shields.io/badge/Godot-4.7-8b5cff?style=for-the-badge&labelColor=0b1220" alt="Godot 4.7">
 </p>
 
@@ -68,6 +68,8 @@ Jede Waffe bekommt ihren eigenen Look. Bei fünf Waffen wählst du außerdem zwi
 
 **Windows:** Die Datei mit `windows` aus dem [neuesten Release](https://github.com/Strugglechen1337/Chrome-Protocol/releases/latest) laden, entpacken und `ChromeProtocol.exe` starten. Wenn die Firewall fragt, private Netze erlauben, damit das Spiel Lobbys im WLAN findet.
 
+**Linux:** Die Datei mit `linux` laden, entpacken und `ChromeProtocol.x86_64` starten. Nötig sind ein 64-Bit-System und eine Grafikkarte mit Vulkan.
+
 **Android und AYN Thor:** Die Datei mit `android.apk` laden, öffnen und die Installation erlauben. Das Gerät braucht 64 Bit und Vulkan. Sobald du eine Taste oder einen Stick benutzt, verschwinden die Touch-Knöpfe.
 
 ## Steuerung
@@ -112,7 +114,7 @@ blender -b -Y --factory-startup -P tools/blender/figur_aufbereiten.py -- SOLDATE
 blender -b --factory-startup -P tools/blender/waffen_bauen.py -- assets/models rifle # Eine Waffe bauen und Texturen backen
 blender -b --factory-startup -P tools/blender/haende_bauen.py -- assets/models # Hände, die jede Waffe umgreifen
 python tools/klang.py QUELLORDNER                            # Geräusche und Musik mischen (siehe QUELLEN.md)
-tools/build.sh 0.3.0                                         # Windows-ZIP und Android-APK nach build/ bauen
+tools/build.sh 0.3.0                                         # Windows-ZIP, Linux-ZIP und Android-APK nach build/ bauen
 godot --headless --fixed-fps 60 --path . -- --test=all       # Automatisierte Unit-, Regel-, Deathmatch- & Gun-Game-Tests
 tests/zuzweit.sh                                             # Netzwerkspiel mit zwei Programmen auf einem Rechner
 ```

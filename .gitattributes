@@ -1,0 +1,12 @@
+* text=auto
+*.gd text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.tscn text eol=lf
+*.cfg text eol=lf
+*.md text eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.apk binary
+*.zip binary

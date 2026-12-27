@@ -1,0 +1,126 @@
+extends Node
+## Automatisierter Testläufer für Chrome Protocol (--test=all | unit | dm | gungame).
+
+var main: Node
+var kind := "all"
+var _phase := 0
+var _timer := 0.0
+var _errors: Array[String] = []
+
+
+func _ready() -> void:
+	call_deferred("_start")
+
+
+func _assert(cond: bool, msg: String) -> void:
+	if not cond:
+		_errors.append("FAIL: " + msg)
+		printerr("FAIL: ", msg)
+	else:
+		print("PASS: ", msg)
+
+
+func _start() -> void:
+	if kind in ["all", "unit"]:
+		_run_unit()
+	if kind == "unit":
+		_finish()
+		return
+	_start_dm()
+
+
+func _run_unit() -> void:
+	# Invite code encode/decode roundtrip & tamper detection
+	var code := Online.encode("203.0.113.42", 47820, 123456)
+	var dec := Online.decode(code)
+	_assert(dec.get("address", "") == "203.0.113.42:47820", "Online.decode address roundtrip")
+	_assert(int(dec.get("key", -1)) == 123456, "Online.decode key roundtrip")
+	var bad := code.substr(0, code.length() - 1) + ("2" if not code.ends_with("2") else "3")
+	_assert(Online.decode(bad).is_empty(), "Online.decode rejects tampered checksum")
+
+	# ReleaseUpdater version & parsing
+	_assert(ReleaseUpdater.is_newer("v0.2.0", "0.1.0"), "ReleaseUpdater.is_newer minor bump")
+	_assert(not ReleaseUpdater.is_newer("v0.1.0", "0.1.0"), "ReleaseUpdater.is_newer equal version false")
+	_assert(not ReleaseUpdater.is_newer("0.0.9", "0.1.0"), "ReleaseUpdater.is_newer older false")
+	var rel := ReleaseUpdater.parse_release('{"tag_name":"v0.2.0","html_url":"https://github.com/Strugglechen1337/Chrome-Protocol/releases/tag/v0.2.0","body":"Test","assets":[]}')
+	_assert(rel.get("tag_name", "") == "v0.2.0", "ReleaseUpdater.parse_release valid GitHub JSON")
+	_assert(ReleaseUpdater.API_URL.contains("Strugglechen1337/Chrome-Protocol"), "ReleaseUpdater points to Chrome-Protocol repo")
+
+	# Weapons & Arenas data
+	_assert(Data.WEAPONS.size() == 8, "8 cyberpunk weapons for Gun Game ladder")
+	_assert(Data.ARENAS.size() == 2, "2 cyberpunk arenas defined")
+
+
+func _start_dm() -> void:
+	print("--- Testing Deathmatch on Neon-Sektor 07 ---")
+	_phase = 1
+	_timer = 0.0
+	Net.settings.mode = "dm"
+	Net.settings.arena = 0
+	Net.settings.bots = 4
+	Net.settings.diff = 2
+	Net.settings.minutes = 3
+	Net.settings.kill_limit = 5
+	Net.start_match()
+	# Turn local player into bot so all 5 fight autonomously
+	if main.game.local_fighter:
+		main.game.local_fighter.is_local = false
+		main.game.local_fighter.is_bot = true
+
+
+func _start_gungame() -> void:
+	print("--- Testing Gun Game on Daten-Kern ---")
+	_phase = 2
+	_timer = 0.0
+	Net.settings.mode = "gungame"
+	Net.settings.arena = 1
+	Net.settings.bots = 4
+	Net.settings.diff = 2
+	Net.settings.minutes = 3
+	Net.start_match()
+	if main.game.local_fighter:
+		main.game.local_fighter.is_local = false
+		main.game.local_fighter.is_bot = true
+
+
+func _physics_process(dt: float) -> void:
+	if _phase == 0:
+		return
+	_timer += dt
+	if _phase == 1:
+		if not main.game.active or _timer >= 12.0:
+			var total_kills := 0
+			for f in main.game.fighters:
+				total_kills += f.kills
+			print("Deathmatch sim done in %.1fs, fighters=%d, total_kills=%d" % [_timer, main.game.fighters.size(), total_kills])
+			_assert(main.game.fighters.size() == 5 or not main.game.active, "Deathmatch ran cleanly with 5 fighters")
+			if kind == "dm":
+				_finish()
+			else:
+				_start_gungame()
+	elif _phase == 2:
+		if not main.game.active or _timer >= 12.0:
+			var max_tier := 0
+			for f in main.game.fighters:
+				max_tier = maxi(max_tier, f.gg_tier)
+			print("Gun Game sim done in %.1fs, max_tier=%d" % [_timer, max_tier])
+			_assert(main.game.mode == "gungame", "Gun Game mode active")
+			# Also verify Gun Game tier progression directly
+			if main.game.active and main.game.fighters.size() >= 2:
+				var a: Fighter = main.game.fighters[0]
+				var b: Fighter = main.game.fighters[1]
+				var prev_tier := a.gg_tier
+				b.spawn_at(Vector3(0, 0.5, 0), 0.0)
+				main.game._damage_fighter(b, a, 500.0, "Chrome-9")
+				_assert(a.gg_tier == prev_tier + 1 or not main.game.active, "Gun Game kill increments weapon tier")
+			_finish()
+
+
+func _finish() -> void:
+	_phase = 0
+	if _errors.is_empty():
+		print("ALL CHROME PROTOCOL TESTS PASSED!")
+		get_tree().quit(0)
+	else:
+		printerr("TESTS FAILED: ", _errors.size())
+		get_tree().quit(1)

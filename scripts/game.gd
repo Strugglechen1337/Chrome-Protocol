@@ -1,0 +1,792 @@
+extends Node3D
+## Match-Engine für Chrome Protocol: Host-authoritativer Netzwerk-Multiplayer,
+## Deathmatch & Gun Game, Hitscan & Projektile, Neon-Tracer, Pickups und KI-Bots.
+
+signal ended(result: Dictionary)
+signal kill_event(killer: String, victim: String, weapon: String)
+signal banner_event(title: String, subtitle: String, color: Color)
+
+var active := false
+var paused := false
+var mode := "dm"
+var arena_idx := 0
+var diff := 1
+var time_left := 300.0
+var kill_limit := 15
+var controls: Controls
+
+var arena: Arena
+var fighters: Array[Fighter] = []
+var by_fid := {}
+var local_fighter: Fighter
+var _projectiles: Array[Dictionary] = []
+var _fx_nodes: Array[Dictionary] = []
+var _sync_t := 0.0
+var _input_t := 0.0
+var _last_fire_held := false
+var _hit_marker_t := 0.0
+var _kill_marker_t := 0.0
+var _over := false
+
+
+func _ready() -> void:
+	Net.late_player_joined.connect(_on_late_player)
+
+
+func start(cfg: Dictionary) -> void:
+	stop()
+	active = true
+	paused = false
+	_over = false
+	mode = str(cfg.get("mode", "dm"))
+	arena_idx = int(cfg.get("arena", 0))
+	diff = int(cfg.get("diff", 1))
+	time_left = float(int(cfg.get("minutes", 5)) * 60)
+	kill_limit = int(cfg.get("kill_limit", 15))
+	_sync_t = 0.0
+	_input_t = 0.0
+	_last_fire_held = false
+
+	arena = Arena.new()
+	add_child(arena)
+	arena.build(arena_idx, mode)
+
+	var my_peer := Net.my_id()
+	var roster: Array = cfg.get("roster", [])
+	for i in roster.size():
+		_spawn_fighter(roster[i], int(roster[i].peer) == my_peer, i)
+
+	if Net.online:
+		Net.patience(false)
+	if controls:
+		controls.set_mouse_captured(true)
+	Sfx.start_music()
+
+
+func _spawn_fighter(entry: Dictionary, is_me: bool, spawn_i: int) -> Fighter:
+	var f := Fighter.new()
+	f.name = "Fighter_%d" % int(entry.fid)
+	add_child(f)
+	f.setup(entry, is_me, mode, diff)
+	var sp: Dictionary = arena.spawns[spawn_i % arena.spawns.size()]
+	f.spawn_at(sp.pos, sp.yaw)
+	fighters.append(f)
+	by_fid[f.fid] = f
+	if is_me:
+		local_fighter = f
+	return f
+
+
+func _on_late_player(entry: Dictionary) -> void:
+	if not active or not Net.is_host():
+		return
+	_add_late_fighter.rpc(entry)
+
+
+@rpc("authority", "call_local", "reliable")
+func _add_late_fighter(entry: Dictionary) -> void:
+	if not active or by_fid.has(int(entry.fid)):
+		return
+	var is_me := int(entry.peer) == Net.my_id()
+	_spawn_fighter(entry, is_me, fighters.size())
+
+
+func stop() -> void:
+	active = false
+	paused = false
+	_over = false
+	local_fighter = null
+	fighters.clear()
+	by_fid.clear()
+	_projectiles.clear()
+	_fx_nodes.clear()
+	for c in get_children():
+		c.queue_free()
+	arena = null
+	if controls:
+		controls.set_mouse_captured(false)
+
+
+func peer_left(id: int) -> void:
+	if not active:
+		return
+	for f in fighters:
+		if f.peer == id:
+			f.peer = 0
+			f.is_bot = true
+			f.pname += " (KI)"
+
+
+func me() -> Fighter:
+	return local_fighter
+
+
+func hit_marker_alpha() -> float:
+	return clampf(_hit_marker_t / 0.16, 0.0, 1.0)
+
+
+func kill_marker_alpha() -> float:
+	return clampf(_kill_marker_t / 0.35, 0.0, 1.0)
+
+
+func ranked_fighters() -> Array[Fighter]:
+	var list := fighters.duplicate()
+	list.sort_custom(func(a: Fighter, b: Fighter) -> bool:
+		if mode == "gungame" and a.gg_tier != b.gg_tier:
+			return a.gg_tier > b.gg_tier
+		if a.kills != b.kills:
+			return a.kills > b.kills
+		return a.deaths < b.deaths)
+	return list
+
+
+func _physics_process(dt: float) -> void:
+	if not active or _over:
+		return
+	_hit_marker_t = maxf(0.0, _hit_marker_t - dt)
+	_kill_marker_t = maxf(0.0, _kill_marker_t - dt)
+	_step_fx(dt)
+
+	# Local player input
+	var local_cmd := {}
+	if is_instance_valid(local_fighter) and controls and not paused:
+		local_cmd = controls.read_frame(dt, local_fighter.ads)
+		local_fighter.yaw = wrapf(local_fighter.yaw + local_cmd.look.x, -PI, PI)
+		local_fighter.pitch = clampf(local_fighter.pitch + local_cmd.look.y, -1.38, 1.38)
+		# Gentle controller aim-assist for handhelds like AYN Thor
+		if Controls.aim_assist and controls.device == "pad" and local_fighter.alive:
+			_apply_aim_assist(local_fighter, dt)
+		local_fighter.ads = bool(local_cmd.ads)
+		if mode == "dm":
+			if int(local_cmd.weapon_direct) >= 0 and int(local_cmd.weapon_direct) in local_fighter.unlocked_weapons:
+				local_fighter.set_weapon(int(local_cmd.weapon_direct))
+			elif int(local_cmd.weapon_step) != 0:
+				local_fighter.cycle_weapon(int(local_cmd.weapon_step))
+		if bool(local_cmd.reload):
+			local_fighter.start_reload()
+		local_fighter.update_local_visuals(dt)
+
+	if Net.is_host():
+		_host_step(dt, local_cmd)
+	else:
+		_client_step(dt, local_cmd)
+
+
+func _apply_aim_assist(f: Fighter, dt: float) -> void:
+	var eye := f.eye_pos()
+	var fwd := f.aim_dir()
+	var best: Fighter = null
+	var best_dot := 0.991  # ~7.5 degree cone
+	for other in fighters:
+		if other == f or not other.alive:
+			continue
+		var to := (other.eye_pos() - Vector3(0, 0.25, 0)) - eye
+		var dist := to.length()
+		if dist > 42.0 or dist < 1.2:
+			continue
+		var d := fwd.dot(to / dist)
+		if d > best_dot:
+			best_dot = d
+			best = other
+	if best:
+		var target_v := (best.eye_pos() - Vector3(0, 0.25, 0)) - eye
+		var want_yaw := atan2(-target_v.x, -target_v.z)
+		var flat := Vector2(target_v.x, target_v.z).length()
+		var want_pitch := clampf(atan2(target_v.y, maxf(0.1, flat)), -1.35, 1.35)
+		var strength := (4.8 if f.ads else 2.6) * dt
+		f.yaw = lerp_angle(f.yaw, want_yaw, clampf(strength, 0.0, 0.28))
+		f.pitch = lerpf(f.pitch, want_pitch, clampf(strength, 0.0, 0.28))
+
+
+func _host_step(dt: float, local_cmd: Dictionary) -> void:
+	time_left = maxf(0.0, time_left - dt)
+	if time_left <= 0.0:
+		_finish_match()
+		return
+
+	var space := get_world_3d().direct_space_state
+	# Step pickups respawn
+	for p in arena.pickups:
+		if not p.active:
+			p.timer -= dt
+			if p.timer <= 0.0:
+				p.active = true
+				if Net.online:
+					_rpc_pickup_state.rpc(p.id, true)
+
+	for f in fighters:
+		if not f.alive:
+			f.respawn_t -= dt
+			if f.respawn_t <= 0.0:
+				var sp := _pick_spawn(f)
+				f.spawn_at(sp.pos, sp.yaw)
+				if Net.online:
+					_rpc_respawn.rpc(f.fid, sp.pos, sp.yaw)
+			continue
+
+		var mv := Vector2.ZERO
+		var want_fire := false
+		var want_jump := false
+		var want_dash := false
+		var want_reload := false
+
+		if f.is_local:
+			if not local_cmd.is_empty():
+				mv = local_cmd.move
+				want_fire = bool(local_cmd.fire)
+				want_jump = bool(local_cmd.jump)
+				want_dash = bool(local_cmd.dash)
+				want_reload = bool(local_cmd.reload)
+		elif f.is_bot:
+			var bcmd := f.think_bot(dt, arena, fighters, mode, space)
+			mv = bcmd.move
+			want_fire = bool(bcmd.fire)
+			want_jump = bool(bcmd.jump)
+			want_dash = bool(bcmd.dash)
+			want_reload = bool(bcmd.reload)
+		else:
+			mv = f.remote_input.move
+			f.yaw = float(f.remote_input.yaw)
+			f.pitch = float(f.remote_input.pitch)
+			f.ads = bool(f.remote_input.ads)
+			if mode == "dm" and int(f.remote_input.weapon) in f.unlocked_weapons:
+				f.set_weapon(int(f.remote_input.weapon))
+			want_fire = bool(f.remote_input.fire)
+			want_jump = bool(f.remote_input.jump)
+			want_dash = bool(f.remote_input.dash)
+			want_reload = bool(f.remote_input.reload)
+			f.remote_input.jump = false
+			f.remote_input.dash = false
+			f.remote_input.reload = false
+
+		if want_reload:
+			f.start_reload()
+		f.step_movement(dt, mv, want_jump, want_dash, arena)
+
+		# Fire weapon
+		var w := f.weapon()
+		var can_trigger := want_fire
+		if f.is_local and not bool(w.auto):
+			can_trigger = want_fire and not _last_fire_held
+		if f.is_local:
+			_last_fire_held = want_fire
+		if can_trigger and f.fire_cd <= 0.0 and f.reload_t <= 0.0:
+			if f.ammo[f.weapon_idx] <= 0:
+				f.start_reload()
+			else:
+				_host_fire(f, space)
+
+		# Check pickups
+		for p in arena.pickups:
+			if p.active and f.global_position.distance_to(p.pos) < 1.85:
+				_apply_pickup(f, p)
+
+		if not f.is_local:
+			f.update_remote_visuals(dt)
+
+	_step_projectiles(dt, space)
+
+	# Broadcast snapshots at 30 Hz
+	if Net.online:
+		_sync_t -= dt
+		if _sync_t <= 0.0:
+			_sync_t = 1.0 / 30.0
+			var pack: Array = []
+			for f in fighters:
+				pack.append([f.fid, f.global_position, f.yaw, f.pitch, f.hp, f.shield, f.alive, f.weapon_idx, f.kills, f.deaths, f.gg_tier, f.ammo[f.weapon_idx]])
+			_rpc_snapshot.rpc(time_left, pack)
+
+
+func _client_step(dt: float, local_cmd: Dictionary) -> void:
+	if is_instance_valid(local_fighter):
+		if local_fighter.alive and not local_cmd.is_empty():
+			local_fighter.step_movement(dt, local_cmd.move, bool(local_cmd.jump), bool(local_cmd.dash), arena)
+			# Smoothly reconcile toward authoritative host position
+			var err := local_fighter.global_position.distance_to(local_fighter.net_pos)
+			if err > 4.0:
+				local_fighter.global_position = local_fighter.net_pos
+			elif err > 0.25:
+				local_fighter.global_position = local_fighter.global_position.lerp(local_fighter.net_pos, clampf(8.0 * dt, 0.0, 1.0))
+
+		_input_t -= dt
+		if _input_t <= 0.0:
+			_input_t = 1.0 / 45.0
+			var mv: Vector2 = local_cmd.get("move", Vector2.ZERO)
+			_rpc_client_input.rpc_id(1, mv, local_fighter.yaw, local_fighter.pitch,
+				bool(local_cmd.get("fire", false)), local_fighter.ads,
+				bool(local_cmd.get("jump", false)), bool(local_cmd.get("dash", false)),
+				bool(local_cmd.get("reload", false)), local_fighter.weapon_idx)
+
+	for f in fighters:
+		if not f.is_local:
+			f.update_remote_visuals(dt)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_client_input(mv: Vector2, yaw: float, pitch: float, fire: bool, ads: bool, jump: bool, dash: bool, reload: bool, wep: int) -> void:
+	if not Net.is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	for f in fighters:
+		if f.peer == sender:
+			f.remote_input.move = mv.limit_length(1.0)
+			f.remote_input.yaw = yaw
+			f.remote_input.pitch = clampf(pitch, -1.4, 1.4)
+			f.remote_input.fire = fire
+			f.remote_input.ads = ads
+			f.remote_input.jump = f.remote_input.jump or jump
+			f.remote_input.dash = f.remote_input.dash or dash
+			f.remote_input.reload = f.remote_input.reload or reload
+			f.remote_input.weapon = wep
+			return
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_snapshot(t_left: float, pack: Array) -> void:
+	if not active:
+		return
+	time_left = t_left
+	for item: Array in pack:
+		var f: Fighter = by_fid.get(int(item[0]), null)
+		if f == null:
+			continue
+		f.net_pos = item[1]
+		if not f.is_local:
+			f.net_yaw = float(item[2])
+			f.net_pitch = float(item[3])
+		f.hp = float(item[4])
+		f.shield = float(item[5])
+		f.alive = bool(item[6])
+		f.visible = f.alive
+		if int(item[7]) != f.weapon_idx and (not f.is_local or mode == "gungame"):
+			f.set_weapon(int(item[7]))
+		f.kills = int(item[8])
+		f.deaths = int(item[9])
+		f.gg_tier = int(item[10])
+		if f.is_local and f.weapon_idx < f.ammo.size():
+			f.ammo[f.weapon_idx] = int(item[11])
+
+
+func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
+	var w := shooter.weapon()
+	shooter.fire_cd = float(w.fire_rate)
+	if w.id != "blade":
+		shooter.ammo[shooter.weapon_idx] = maxi(0, shooter.ammo[shooter.weapon_idx] - 1)
+		if shooter.ammo[shooter.weapon_idx] == 0:
+			shooter.start_reload()
+
+	var origin := shooter.eye_pos()
+	var base_dir := shooter.aim_dir()
+	var spread := float(w.ads_spread if shooter.ads else w.spread)
+	if shooter.is_bot:
+		spread += [0.055, 0.028, 0.010][diff]
+
+	if str(w.projectile) != "":
+		var dir := _spread_dir(base_dir, spread)
+		var pid := randi()
+		_spawn_projectile_fx(pid, shooter.fid, shooter.weapon_idx, origin + dir * 0.85, dir)
+		if Net.online:
+			_rpc_spawn_projectile.rpc(pid, shooter.fid, shooter.weapon_idx, origin + dir * 0.85, dir)
+		return
+
+	# Hitscan (pistol, smg, shotgun pellets, rifle, railgun, blade slash)
+	var tracers: Array = []
+	var hit_any := false
+	for i in int(w.pellets):
+		var dir := _spread_dir(base_dir, spread)
+		var end := origin + dir * float(w.range)
+		var query := PhysicsRayQueryParameters3D.create(origin, end, 3)
+		query.exclude = [shooter.get_rid()]
+		var res := space.intersect_ray(query)
+		var hit_pos := end
+		if not res.is_empty():
+			hit_pos = res.position
+			var col_obj: Variant = res.collider
+			if col_obj is Fighter and col_obj != shooter and col_obj.alive:
+				var dmg := float(w.damage)
+				# Headshot bonus
+				if hit_pos.y > col_obj.global_position.y + 1.48 and w.id != "blade":
+					dmg *= 1.4
+				hit_any = true
+				_damage_fighter(col_obj, shooter, dmg, str(w.name))
+		tracers.append([origin + dir * 0.55 + Vector3(0, -0.08, 0), hit_pos])
+
+	_play_shot_fx(shooter.fid, shooter.weapon_idx, tracers)
+	if Net.online:
+		_rpc_shot_fx.rpc(shooter.fid, shooter.weapon_idx, tracers)
+	if hit_any and shooter.is_local:
+		_hit_marker_t = 0.16
+		Sfx.play("hit", -4.0, 0.04)
+
+
+func _spread_dir(dir: Vector3, spread: float) -> Vector3:
+	if spread <= 0.0:
+		return dir
+	var right := dir.cross(Vector3.UP)
+	if right.length_squared() < 0.001:
+		right = Vector3.RIGHT
+	else:
+		right = right.normalized()
+	var up := right.cross(dir).normalized()
+	return (dir + right * randf_range(-spread, spread) + up * randf_range(-spread, spread)).normalized()
+
+
+func _spawn_projectile_fx(pid: int, owner_fid: int, wep_idx: int, pos: Vector3, dir: Vector3) -> void:
+	var w: Dictionary = Data.WEAPONS[wep_idx]
+	var shooter: Fighter = by_fid.get(owner_fid, null)
+	if shooter:
+		shooter.trigger_muzzle_fx(w.color)
+		_sound_at(str(w.sfx), pos, shooter.is_local)
+		if shooter.is_local:
+			Controls.rumble(45, 0.4, 0.55)
+	var mesh := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.22 if w.projectile == "rocket" else 0.14
+	sm.height = sm.radius * 2.0
+	mesh.mesh = sm
+	mesh.material_override = Arena.neon_mat(w.color, 4.2)
+	mesh.position = pos
+	add_child(mesh)
+	_projectiles.append({
+		"id": pid,
+		"owner": owner_fid,
+		"weapon": wep_idx,
+		"pos": pos,
+		"dir": dir,
+		"speed": float(w.speed),
+		"life": 3.5,
+		"node": mesh,
+	})
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_spawn_projectile(pid: int, owner_fid: int, wep_idx: int, pos: Vector3, dir: Vector3) -> void:
+	if active:
+		_spawn_projectile_fx(pid, owner_fid, wep_idx, pos, dir)
+
+
+func _step_projectiles(dt: float, space: PhysicsDirectSpaceState3D) -> void:
+	var i := _projectiles.size() - 1
+	while i >= 0:
+		var p: Dictionary = _projectiles[i]
+		p.life -= dt
+		var old_pos: Vector3 = p.pos
+		var new_pos: Vector3 = old_pos + p.dir * float(p.speed) * dt
+		var owner: Fighter = by_fid.get(int(p.owner), null)
+		var q := PhysicsRayQueryParameters3D.create(old_pos, new_pos, 3)
+		if owner:
+			q.exclude = [owner.get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() or p.life <= 0.0:
+			var impact: Vector3 = hit.position if not hit.is_empty() else new_pos
+			var w: Dictionary = Data.WEAPONS[int(p.weapon)]
+			_explode_fx(impact, w.color, float(w.splash))
+			if Net.online:
+				_rpc_explode_fx.rpc(impact, int(p.weapon))
+			if owner:
+				var radius := float(w.splash)
+				for f in fighters:
+					if not f.alive:
+						continue
+					var d := f.global_position.distance_to(impact)
+					if d <= radius:
+						var falloff := clampf(1.0 - (d / (radius * 1.15)), 0.25, 1.0)
+						var mult := 0.45 if f == owner else 1.0
+						if f != owner or d < radius * 0.65:
+							_damage_fighter(f, owner, float(w.damage) * falloff * mult, str(w.name))
+			if is_instance_valid(p.node):
+				p.node.queue_free()
+			_projectiles.remove_at(i)
+		else:
+			p.pos = new_pos
+			if is_instance_valid(p.node):
+				p.node.position = new_pos
+		i -= 1
+
+
+func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name: String) -> void:
+	if not victim.alive or _over:
+		return
+	var died := victim.take_damage(amount)
+	if Net.online and attacker and attacker.peer > 1:
+		_rpc_hit_confirm.rpc_id(attacker.peer, died)
+	if victim.is_local:
+		Sfx.play("hurt", -2.0)
+		Controls.rumble(75, 0.5, 0.85)
+	elif Net.online and victim.peer > 1:
+		_rpc_hurt.rpc_id(victim.peer)
+
+	if died:
+		_explode_fx(victim.global_position + Vector3(0, 1.0, 0), Data.SKINS[victim.skin_idx].visor, 2.2)
+		if Net.online:
+			_rpc_death_fx.rpc(victim.fid, victim.global_position + Vector3(0, 1.0, 0))
+		if attacker and attacker != victim:
+			attacker.kills += 1
+			attacker.streak += 1
+			if attacker.is_local:
+				_kill_marker_t = 0.35
+				Sfx.play("kill", -2.0, 0.0)
+				Controls.rumble(90, 0.7, 0.9)
+				var st_text := ""
+				if attacker.streak == 2:
+					st_text = "DOPPEL-KILL!"
+				elif attacker.streak == 3:
+					st_text = "TRIPLE-KILL!"
+				elif attacker.streak >= 4:
+					st_text = "CYBER-DOMINANZ (%dx)!" % attacker.streak
+				if not st_text.is_empty():
+					banner_event.emit(st_text, "+1 ELIMINIERUNG", Ui.MAGENTA)
+			_emit_kill(attacker.pname, victim.pname, wep_name)
+			if Net.online:
+				_rpc_kill_feed.rpc(attacker.pname, victim.pname, wep_name)
+
+			# Mode win & progression checks
+			if mode == "gungame":
+				attacker.gg_tier += 1
+				if attacker.gg_tier >= Data.WEAPONS.size():
+					_finish_match(attacker)
+					return
+				attacker.set_gungame_tier(attacker.gg_tier)
+				var new_w: String = Data.WEAPONS[attacker.gg_tier].name
+				if attacker.is_local:
+					Sfx.play("levelup", -1.0, 0.0)
+					banner_event.emit("WAFFEN-UPGRADE (%d/%d)" % [attacker.gg_tier + 1, Data.WEAPONS.size()], new_w.to_upper(), Ui.CYAN)
+				elif Net.online and attacker.peer > 1:
+					_rpc_gg_tier.rpc_id(attacker.peer, attacker.gg_tier)
+			elif mode == "dm" and attacker.kills >= kill_limit:
+				_finish_match(attacker)
+				return
+		else:
+			_emit_kill(victim.pname, victim.pname, "Selbsteliminierung")
+			if Net.online:
+				_rpc_kill_feed.rpc(victim.pname, victim.pname, "Selbsteliminierung")
+
+
+func _apply_pickup(f: Fighter, p: Dictionary) -> void:
+	var used := false
+	match str(p.kind):
+		"health":
+			if f.hp < Fighter.MAX_HP:
+				f.hp = minf(Fighter.MAX_HP, f.hp + 45.0)
+				used = true
+		"shield":
+			if f.shield < Fighter.MAX_SHIELD:
+				f.shield = Fighter.MAX_SHIELD
+				used = true
+		"railgun":
+			if mode == "dm":
+				f.unlock_weapon(5)
+				used = true
+		"rocket":
+			if mode == "dm":
+				f.unlock_weapon(6)
+				used = true
+	if not used:
+		return
+	p.active = false
+	p.timer = 14.0 if p.kind in ["railgun", "rocket"] else 10.0
+	if f.is_local:
+		Sfx.play("pickup", -2.0)
+		var label := "+45 HP" if p.kind == "health" else ("+SCHILD VOLL" if p.kind == "shield" else ("RAIL-V8 AUFGENOMMEN!" if p.kind == "railgun" else "HYDRA-RL AUFGENOMMEN!"))
+		banner_event.emit("PICKUP", label, Ui.GREEN)
+	if Net.online:
+		_rpc_pickup_state.rpc(p.id, false)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_pickup_state(pid: int, state: bool) -> void:
+	if arena and pid >= 0 and pid < arena.pickups.size():
+		arena.pickups[pid].active = state
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_respawn(f_id: int, pos: Vector3, yaw: float) -> void:
+	var f: Fighter = by_fid.get(f_id, null)
+	if f:
+		f.spawn_at(pos, yaw)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_hit_confirm(killed: bool) -> void:
+	_hit_marker_t = 0.16
+	if killed:
+		_kill_marker_t = 0.35
+		Sfx.play("kill", -2.0, 0.0)
+		Controls.rumble(85, 0.7, 0.9)
+	else:
+		Sfx.play("hit", -4.0, 0.04)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_hurt() -> void:
+	if local_fighter:
+		local_fighter.hurt_flash = 1.0
+	Sfx.play("hurt", -2.0)
+	Controls.rumble(75, 0.5, 0.85)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_gg_tier(tier: int) -> void:
+	if local_fighter:
+		local_fighter.set_gungame_tier(tier)
+		Sfx.play("levelup", -1.0, 0.0)
+		banner_event.emit("WAFFEN-UPGRADE (%d/%d)" % [tier + 1, Data.WEAPONS.size()], str(Data.WEAPONS[tier].name).to_upper(), Ui.CYAN)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_kill_feed(killer: String, victim: String, wep_name: String) -> void:
+	_emit_kill(killer, victim, wep_name)
+
+
+func _emit_kill(killer: String, victim: String, wep_name: String) -> void:
+	kill_event.emit(killer, victim, wep_name)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_shot_fx(shooter_fid: int, wep_idx: int, tracers: Array) -> void:
+	if active:
+		_play_shot_fx(shooter_fid, wep_idx, tracers)
+
+
+func _play_shot_fx(shooter_fid: int, wep_idx: int, tracers: Array) -> void:
+	var w: Dictionary = Data.WEAPONS[clampi(wep_idx, 0, Data.WEAPONS.size() - 1)]
+	var shooter: Fighter = by_fid.get(shooter_fid, null)
+	var pos := shooter.eye_pos() if shooter else Vector3.ZERO
+	if shooter:
+		shooter.trigger_muzzle_fx(w.color)
+		if shooter.is_local:
+			Controls.rumble(30 if w.auto else 55, 0.3, 0.5)
+	_sound_at(str(w.sfx), pos, shooter != null and shooter.is_local)
+	for seg: Array in tracers:
+		_spawn_tracer(seg[0], seg[1], w.color, 0.14 if w.id == "railgun" else 0.07, 0.065 if w.id == "railgun" else 0.025)
+
+
+func _spawn_tracer(from: Vector3, to: Vector3, col: Color, life: float, thickness: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var diff_v := to - from
+	var length := diff_v.length()
+	if length < 0.2:
+		return
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(thickness, thickness, length)
+	mi.mesh = bm
+	mi.material_override = Arena.neon_mat(col, 4.0)
+	add_child(mi)
+	mi.global_position = (from + to) * 0.5
+	mi.look_at(to, Vector3.UP if absf(diff_v.normalized().y) < 0.98 else Vector3.RIGHT)
+	_fx_nodes.append({"node": mi, "t": life, "max": life, "grow": false})
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_explode_fx(pos: Vector3, wep_idx: int) -> void:
+	if active:
+		var w: Dictionary = Data.WEAPONS[clampi(wep_idx, 0, Data.WEAPONS.size() - 1)]
+		_explode_fx(pos, w.color, float(w.splash))
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_death_fx(f_id: int, pos: Vector3) -> void:
+	if active:
+		var f: Fighter = by_fid.get(f_id, null)
+		var col: Color = Data.SKINS[f.skin_idx].visor if f else Ui.MAGENTA
+		_explode_fx(pos, col, 2.2)
+
+
+func _explode_fx(pos: Vector3, col: Color, radius: float) -> void:
+	_sound_at("explosion", pos, false)
+	if DisplayServer.get_name() == "headless":
+		return
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = maxf(0.45, radius * 0.35)
+	sm.height = sm.radius * 2.0
+	mi.mesh = sm
+	mi.material_override = Arena.neon_mat(col, 4.5)
+	mi.position = pos
+	add_child(mi)
+	_fx_nodes.append({"node": mi, "t": 0.26, "max": 0.26, "grow": true})
+
+
+func _step_fx(dt: float) -> void:
+	var i := _fx_nodes.size() - 1
+	while i >= 0:
+		var fx: Dictionary = _fx_nodes[i]
+		fx.t -= dt
+		if fx.t <= 0.0 or not is_instance_valid(fx.node):
+			if is_instance_valid(fx.node):
+				fx.node.queue_free()
+			_fx_nodes.remove_at(i)
+		else:
+			var frac: float = fx.t / fx.max
+			if fx.grow:
+				var s := lerpf(2.3, 0.6, frac)
+				fx.node.scale = Vector3(s, s, s)
+			else:
+				fx.node.scale = Vector3(frac, frac, 1.0)
+		i -= 1
+
+
+func _sound_at(sfx_name: String, pos: Vector3, is_me: bool) -> void:
+	if is_me or not is_instance_valid(local_fighter):
+		Sfx.play(sfx_name, -3.0 if is_me else -8.0)
+	else:
+		Sfx.play_3d(sfx_name, pos, local_fighter.global_position, -3.0)
+
+
+func _pick_spawn(for_fighter: Fighter) -> Dictionary:
+	var best: Dictionary = arena.spawns[0]
+	var best_min_d := -1.0
+	for sp in arena.spawns:
+		var min_d := 999.0
+		for other in fighters:
+			if other != for_fighter and other.alive:
+				min_d = minf(min_d, sp.pos.distance_to(other.global_position))
+		var score := min_d + randf_range(0.0, 4.0)
+		if score > best_min_d:
+			best_min_d = score
+			best = sp
+	return best
+
+
+func _finish_match(forced_winner: Fighter = null) -> void:
+	if _over:
+		return
+	_over = true
+	var ranked := ranked_fighters()
+	var winner: Fighter = forced_winner if forced_winner else (ranked[0] if not ranked.is_empty() else null)
+	var rows: Array[Dictionary] = []
+	for f in ranked:
+		rows.append({
+			"fid": f.fid,
+			"name": f.pname,
+			"kills": f.kills,
+			"deaths": f.deaths,
+			"gg_tier": mini(f.gg_tier, Data.WEAPONS.size()),
+			"is_bot": f.is_bot,
+		})
+	var res := {
+		"mode": mode,
+		"arena": arena_idx,
+		"winner": winner.pname if winner else "Unentschieden",
+		"rows": rows,
+	}
+	if Net.online:
+		_rpc_match_over.rpc(res)
+	else:
+		_emit_over(res)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_match_over(res: Dictionary) -> void:
+	_emit_over(res)
+
+
+func _emit_over(res: Dictionary) -> void:
+	_over = true
+	Net.in_match = false
+	Sfx.play("win", -2.0, 0.0)
+	if controls:
+		controls.set_mouse_captured(false)
+	ended.emit(res)

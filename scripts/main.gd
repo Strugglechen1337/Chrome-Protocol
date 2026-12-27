@@ -1,0 +1,932 @@
+extends Node
+## Hauptsteuerung von Chrome Protocol: Menüs, 3D-Runner-Bühne, LAN/Internet-Lobby,
+## Chat, Einstellungen (inkl. AYN Thor / Controller-Tuning), Updater und Spielwechsel.
+
+const CFG := "user://settings.cfg"
+
+@onready var game: Node3D = $Game
+var layer: CanvasLayer
+var hud: Hud
+var controls: Controls
+var stage: Node3D
+var model: Node3D
+var stage_cam: Camera3D
+var turn := 2.75
+var screen: Control
+var popup: Control
+var talk_box: Control
+var updater: ReleaseUpdater
+var lobby_list: VBoxContainer
+var ready_button: Button
+var chat_text: RichTextLabel
+var hosts_box: VBoxContainer
+var hosts := {}
+var status: Label
+var invite: VBoxContainer
+var flip_skin := Callable()
+var page_back := Callable()
+var leave_button: Button
+var at_home := false
+var pad: MenuPad
+var sharp := 1.0
+var slow_t := 0.0
+var calm_t := 0.0
+var settle := 8.0
+
+
+func _ready() -> void:
+	if not UpdateInstall.target().is_empty():
+		var install := UpdateInstall.new()
+		add_child(install)
+		install.apply(UpdateInstall.target())
+		return
+	get_tree().auto_accept_quit = true
+	if OS.has_feature("mobile"):
+		# AYN Thor Base/Pro/Max (Adreno 740) startet auf Hoch, Lite (Adreno 650) auf Mittel
+		var chip := RenderingServer.get_video_adapter_name()
+		Arena.quality = 2 if chip.contains("Adreno") and int(chip.get_slice(")", 1)) >= 730 else 1
+	_load()
+	layer = CanvasLayer.new()
+	add_child(layer)
+	controls = Controls.new()
+	controls.theme = Ui.theme()
+	hud = Hud.new()
+	hud.theme = Ui.theme()
+	hud.game = game
+	hud.controls = controls
+	layer.add_child(hud)
+	layer.add_child(controls)
+	pad = MenuPad.new()
+	pad.main = self
+	add_child(pad)
+	hud.hide()
+	controls.hide()
+	game.controls = controls
+	game.ended.connect(_ended)
+	controls.pause_pressed.connect(_pause)
+	controls.chat_pressed.connect(_talk)
+	Net.begin.connect(_begin)
+	Net.left.connect(_net_left)
+	Net.lobby_changed.connect(_fill_lobby)
+	Net.internet.changed.connect(_fill_invite)
+	Net.chatted.connect(_chatted)
+	Net.found.connect(_found)
+	multiplayer.peer_disconnected.connect(game.peer_left)
+	_home()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--test="):
+			var test: Node = load("res://tests/runner.gd").new()
+			test.main = self
+			test.kind = a.trim_prefix("--test=")
+			add_child(test)
+			return
+		if a.begins_with("--shots="):
+			var sc: Node = load("res://tools/screenshots.gd").new()
+			sc.main = self
+			sc.out_dir = a.trim_prefix("--shots=")
+			add_child(sc)
+			return
+	updater = ReleaseUpdater.new()
+	add_child(updater)
+
+
+func in_match() -> bool:
+	return game.active
+
+
+func _load() -> void:
+	var c := ConfigFile.new()
+	if c.load(CFG) == OK:
+		Net.me.name = str(c.get_value("me", "name", "Runner"))
+		Net.me.skin = clampi(int(c.get_value("me", "skin", 0)), 0, Data.SKINS.size() - 1)
+		var m := str(c.get_value("rules", "mode", "dm"))
+		Net.settings.mode = m if m in Data.MODES else "dm"
+		Net.settings.arena = clampi(int(c.get_value("rules", "arena", -1)), -1, Data.ARENAS.size() - 1)
+		Net.settings.bots = clampi(int(c.get_value("rules", "bots", 3)), 0, 7)
+		Net.settings.diff = clampi(int(c.get_value("rules", "diff", 1)), 0, 2)
+		Net.settings.minutes = int(c.get_value("rules", "minutes", 5))
+		Net.settings.kill_limit = int(c.get_value("rules", "kill_limit", 15))
+		Sfx.volume = float(c.get_value("audio", "sfx", 0.8))
+		Sfx.music = float(c.get_value("audio", "music", 0.45))
+		Controls.vibration = bool(c.get_value("input", "vibration", true))
+		Controls.deadzone = clampf(float(c.get_value("input", "deadzone", 0.16)), 0.05, 0.35)
+		Controls.mouse_sens = clampf(float(c.get_value("input", "mouse_sens", 1.0)), 0.3, 2.5)
+		Controls.pad_sens = clampf(float(c.get_value("input", "pad_sens", 1.0)), 0.3, 2.5)
+		Controls.invert_y = bool(c.get_value("input", "invert_y", false))
+		Controls.aim_assist = bool(c.get_value("input", "aim_assist", true))
+		Arena.quality = clampi(int(c.get_value("gfx", "quality", Arena.quality)), 0, 2)
+		if c.get_value("gfx", "fullscreen", false) and not OS.has_feature("mobile"):
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	_graphics()
+
+
+func _save() -> void:
+	var c := ConfigFile.new()
+	c.set_value("me", "name", Net.me.name)
+	c.set_value("me", "skin", Net.me.skin)
+	if not Net.online or Net.is_host():
+		for k in ["mode", "arena", "bots", "diff", "minutes", "kill_limit"]:
+			c.set_value("rules", k, Net.settings.get(k))
+	c.set_value("audio", "sfx", Sfx.volume)
+	c.set_value("audio", "music", Sfx.music)
+	c.set_value("input", "vibration", Controls.vibration)
+	c.set_value("input", "deadzone", Controls.deadzone)
+	c.set_value("input", "mouse_sens", Controls.mouse_sens)
+	c.set_value("input", "pad_sens", Controls.pad_sens)
+	c.set_value("input", "invert_y", Controls.invert_y)
+	c.set_value("input", "aim_assist", Controls.aim_assist)
+	c.set_value("gfx", "quality", Arena.quality)
+	c.set_value("gfx", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
+	c.save(CFG)
+
+
+func _graphics() -> void:
+	var q := Arena.quality
+	var phone := OS.has_feature("mobile")
+	var v := get_viewport()
+	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if phone else Viewport.SCALING_3D_MODE_FSR
+	v.scaling_3d_scale = [0.65, 0.85, 1.0][q]
+	if phone:
+		sharp = clampf([540.0, 720.0, 1080.0][q] / maxf(1.0, minf(DisplayServer.screen_get_size().x, DisplayServer.screen_get_size().y)), 0.35, 1.0)
+		v.scaling_3d_scale = sharp
+		Engine.max_fps = 60
+	slow_t = 0.0
+	calm_t = 0.0
+	v.msaa_3d = Viewport.MSAA_2X if q == 2 else Viewport.MSAA_DISABLED
+	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		back()
+
+
+func back() -> void:
+	if updater and is_instance_valid(updater.overlay):
+		updater.go_back()
+	elif is_instance_valid(talk_box):
+		_talk_close()
+	elif game.active:
+		_pause()
+	elif page_back.is_valid():
+		page_back.call()
+	elif Net.online:
+		if is_instance_valid(leave_button) and not leave_button.has_focus():
+			leave_button.grab_focus()
+		else:
+			Net.leave()
+	elif not at_home:
+		_home()
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and e.keycode == KEY_F11 and not OS.has_feature("mobile"):
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		_save()
+
+
+func _process(dt: float) -> void:
+	if is_instance_valid(model):
+		turn += dt * 0.45
+		model.rotation.y = turn
+	if is_instance_valid(stage_cam):
+		var t := Time.get_ticks_msec() * 0.0003
+		stage_cam.look_at_from_position(Vector3(0.4 + sin(t) * 0.25, 1.55, 3.6), Vector3(-0.65, 1.05, 0.0))
+	_drop_hosts()
+	if OS.has_feature("mobile") and game.active:
+		_adapt_fps(dt)
+
+
+func _adapt_fps(dt: float) -> void:
+	var v := get_viewport()
+	var fps := Engine.get_frames_per_second()
+	slow_t = slow_t + dt if fps < 54 else maxf(0.0, slow_t - dt)
+	calm_t = calm_t + dt if fps >= 59 else 0.0
+	if slow_t > 0.9 and v.scaling_3d_scale > sharp * 0.58:
+		slow_t = 0.0
+		settle = minf(settle * 2.0, 120.0)
+		v.scaling_3d_scale = maxf(sharp * 0.55, v.scaling_3d_scale - sharp * 0.08)
+	elif calm_t > settle and v.scaling_3d_scale < sharp:
+		calm_t = 0.0
+		v.scaling_3d_scale = minf(sharp, v.scaling_3d_scale + sharp * 0.08)
+
+
+# --- 3D Cyberpunk Menu Stage -------------------------------------------------
+
+func _stage() -> void:
+	if is_instance_valid(stage):
+		_show_model()
+		return
+	stage = Node3D.new()
+	add_child(stage)
+	stage.add_child(Arena.environment(Ui.CYAN, Ui.MAGENTA))
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color("d8f0ff")
+	sun.light_energy = 1.5
+	sun.rotation_degrees = Vector3(-28, -24, 0)
+	stage.add_child(sun)
+	var key := OmniLight3D.new()
+	key.light_color = Ui.CYAN
+	key.light_energy = 2.4
+	key.omni_range = 9.0
+	key.position = Vector3(1.8, 2.0, 2.2)
+	stage.add_child(key)
+	var rim := OmniLight3D.new()
+	rim.light_color = Ui.MAGENTA
+	rim.light_energy = 2.8
+	rim.omni_range = 10.0
+	rim.position = Vector3(-1.4, 2.1, -1.6)
+	stage.add_child(rim)
+
+	var floor_m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(40, 40)
+	floor_m.mesh = pm
+	floor_m.material_override = Arena._mat(Color.WHITE, 0.35, 0.55, Arena.grid_texture(Ui.CYAN), Vector3(0.4, 0.4, 0.4))
+	stage.add_child(floor_m)
+
+	# Glowing podium ring
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.95
+	tm.outer_radius = 1.08
+	ring.mesh = tm
+	ring.material_override = Arena.neon_mat(Ui.CYAN, 3.2)
+	ring.position = Vector3(0.7, 0.05, 0)
+	stage.add_child(ring)
+
+	stage_cam = Camera3D.new()
+	stage_cam.fov = 44.0
+	stage.add_child(stage_cam)
+	stage_cam.make_current()
+	_show_model()
+
+
+func _show_model() -> void:
+	if is_instance_valid(model):
+		model.queue_free()
+	if not is_instance_valid(stage):
+		return
+	var sk: Dictionary = Data.SKINS[Net.me.skin]
+	model = Fighter.build_runner_visual(sk)
+	var gun := Fighter.build_weapon_visual(Data.WEAPONS[3])
+	gun.position = Vector3(0.42, 1.16, -0.38)
+	model.add_child(gun)
+	model.position = Vector3(0.7, 0.0, 0.0)
+	model.rotation.y = turn
+	stage.add_child(model)
+
+
+# --- Page Layout -------------------------------------------------------------
+
+func _page(width := 450, skin_card := true) -> VBoxContainer:
+	if is_instance_valid(screen):
+		screen.queue_free()
+	if is_instance_valid(popup):
+		popup.queue_free()
+	lobby_list = null
+	ready_button = null
+	chat_text = null
+	hosts_box = null
+	status = null
+	invite = null
+	flip_skin = Callable()
+	page_back = Callable()
+	leave_button = null
+	at_home = false
+	Net.stop_search()
+	Sfx.start_music()
+
+	screen = Control.new()
+	screen.theme = Ui.theme()
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(screen)
+	var inset := Ui.notch(screen)
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	panel.offset_left = 24 + inset.x
+	panel.offset_top = 20
+	panel.offset_bottom = -20
+	screen.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.x = width
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 10)
+	scroll.add_child(box)
+
+	_stage()
+	if skin_card:
+		_skin_card(inset.y)
+
+	var keys := [["A", "Wählen"], ["B", "Zurück"]]
+	if skin_card:
+		keys.append(["LB/RB", "Runner-Skin"])
+	var hint := pad.hint(keys)
+	screen.add_child(hint)
+	var place_hint := func() -> void: hint.position = Vector2(panel.get_rect().end.x + 14, screen.size.y - 24 - hint.custom_minimum_size.y)
+	panel.resized.connect(place_hint)
+	place_hint.call_deferred()
+	return box
+
+
+func _skin_card(right: float) -> void:
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -24 - right
+	p.offset_bottom = -20
+	screen.add_child(p)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 340
+	box.add_theme_constant_override("separation", 6)
+	p.add_child(box)
+	var row := HBoxContainer.new()
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name_l := Ui.label("", 24, Ui.CYAN)
+	var crew_l := Ui.label("", 15, Ui.MUTED)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	crew_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(name_l)
+	mid.add_child(crew_l)
+	var refresh := func() -> void:
+		var sk: Dictionary = Data.SKINS[Net.me.skin]
+		name_l.text = str(sk.name).to_upper()
+		name_l.add_theme_color_override("font_color", sk.visor)
+		crew_l.text = "%s  ·  Skin %d/%d" % [sk.crew, Net.me.skin + 1, Data.SKINS.size()]
+	var flip := func(by: int) -> void:
+		Net.me.skin = posmod(Net.me.skin + by, Data.SKINS.size())
+		refresh.call()
+		_show_model()
+		_save()
+		Net.changed_me()
+	flip_skin = flip
+	row.add_child(Ui.button("◀", flip.bind(-1), 52))
+	row.add_child(mid)
+	row.add_child(Ui.button("▶", flip.bind(1), 52))
+	box.add_child(row)
+	refresh.call()
+
+
+func _head(box: Container, text: String, sz := 42) -> void:
+	box.add_child(Ui.title(text, sz))
+	box.add_child(Ui.neon_bar(Ui.CYAN, 3.0))
+
+
+func _option(box: Container, title_txt: String, items: Array, idx: int, changed: Callable) -> OptionButton:
+	var row := HBoxContainer.new()
+	var l := Ui.label(title_txt, 17, Ui.MUTED)
+	l.custom_minimum_size.x = 128
+	row.add_child(l)
+	var o := OptionButton.new()
+	for it in items:
+		o.add_item(str(it))
+	o.select(clampi(idx, 0, max(0, items.size() - 1)))
+	o.custom_minimum_size = Vector2(0, 38)
+	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	o.item_selected.connect(changed)
+	row.add_child(o)
+	box.add_child(row)
+	return o
+
+
+# --- Screens -----------------------------------------------------------------
+
+func _home() -> void:
+	var box := _page()
+	at_home = true
+	_head(box, "CHROME PROTOCOL", 48)
+	var sub := Ui.label("Cyberpunk Multiplayer Arena Shooter · Deathmatch & Gun Game", 15, Ui.MUTED)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(sub)
+	var b_solo := Ui.button("Solo / Gegen KI", _solo, 0, true)
+	box.add_child(b_solo)
+	box.add_child(Ui.button("Netzwerkspiel (LAN / Internet)", _network, 0, true))
+	box.add_child(Ui.button("Einstellungen & Updates", _options))
+	if not OS.has_feature("mobile"):
+		box.add_child(Ui.button("Beenden", func() -> void: get_tree().quit()))
+	box.add_child(Ui.neon_bar(Color(Ui.CYAN, 0.3), 1.0))
+	box.add_child(Ui.label("Version %s  ·  Windows & Android (AYN Thor)" % ReleaseUpdater.version(), 14, Ui.MUTED))
+	var ctrl_hint := Ui.label("Controller/AYN Thor: Sticks bewegen/zielen · RT Feuer · LT Zoom · A Sprung · B Dash · X Laden · RB Waffe", 13, Ui.MUTED)
+	ctrl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(ctrl_hint)
+	b_solo.grab_focus.call_deferred()
+
+
+func _match_options(box: Container) -> void:
+	var modes := Data.MODES.keys()
+	var lim_row := []
+	var sync_vis := func() -> void:
+		if not lim_row.is_empty():
+			lim_row[0].visible = Net.settings.mode == "dm"
+	_option(box, "Spielmodus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
+		Net.settings.mode = modes[i]
+		sync_vis.call()
+		_keep_rules())
+	_option(box, "Arena", ["Zufall"] + Data.ARENAS.map(func(a: Dictionary) -> String: return a.name), Net.settings.arena + 1, func(i: int) -> void:
+		Net.settings.arena = i - 1
+		_keep_rules())
+	_option(box, "KI-Bots", range(0, 8), Net.settings.bots, func(i: int) -> void:
+		Net.settings.bots = i
+		_keep_rules())
+	_option(box, "KI-Stärke", ["Leicht", "Normal", "Hart"], Net.settings.diff, func(i: int) -> void:
+		Net.settings.diff = i
+		_keep_rules())
+	var durs := Data.DURATIONS.keys()
+	_option(box, "Zeitlimit", Data.DURATIONS.values(), maxi(0, durs.find(Net.settings.minutes)), func(i: int) -> void:
+		Net.settings.minutes = durs[i]
+		_keep_rules())
+	var kl := _option(box, "Kill-Limit", Data.KILL_LIMITS.map(func(k: int) -> String: return "%d Kills" % k), maxi(0, Data.KILL_LIMITS.find(Net.settings.kill_limit)), func(i: int) -> void:
+		Net.settings.kill_limit = Data.KILL_LIMITS[i]
+		_keep_rules())
+	lim_row.append(kl.get_parent())
+	sync_vis.call()
+
+
+func _keep_rules() -> void:
+	Net.push_settings()
+	_save()
+
+
+func _solo() -> void:
+	var box := _page()
+	_head(box, "SOLO / GEGEN KI")
+	_match_options(box)
+	var b := Ui.button("Match starten", Net.start_match, 0, true)
+	box.add_child(b)
+	box.add_child(Ui.button("Zurück", _home))
+	b.grab_focus.call_deferred()
+
+
+func _network() -> void:
+	var box := _page()
+	_head(box, "NETZWERKSPIEL")
+	var sub := Ui.label("Windows und Android spielen in einer Lobby – im WLAN oder per Einladungscode übers Internet.", 14, Ui.MUTED)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(sub)
+	var row0 := HBoxContainer.new()
+	var nl := Ui.label("Dein Name", 17, Ui.MUTED)
+	nl.custom_minimum_size.x = 110
+	row0.add_child(nl)
+	var name_edit := LineEdit.new()
+	name_edit.text = Net.me.name
+	name_edit.max_length = 16
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_edit.text_changed.connect(func(t: String) -> void:
+		Net.me.name = t if not t.strip_edges().is_empty() else "Runner"
+		_save())
+	row0.add_child(name_edit)
+	box.add_child(row0)
+
+	var b_host := Ui.button("Lobby eröffnen", func() -> void:
+		var err := Net.host()
+		if err.is_empty():
+			_lobby()
+		else:
+			status.text = err, 0, true)
+	box.add_child(b_host)
+
+	box.add_child(Ui.label("Gefundene Spiele im LAN", 17, Ui.CYAN))
+	hosts = {}
+	hosts_box = VBoxContainer.new()
+	hosts_box.custom_minimum_size.y = 54
+	hosts_box.add_child(Ui.label("Suche im WLAN läuft ...", 15, Ui.MUTED))
+	box.add_child(hosts_box)
+
+	var row := HBoxContainer.new()
+	var ip := LineEdit.new()
+	ip.placeholder_text = "Einladungscode oder IP-Adresse"
+	ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ip.text_submitted.connect(func(t: String) -> void: _join(t))
+	row.add_child(ip)
+	row.add_child(Ui.button("Beitreten", func() -> void: _join(ip.text), 116, true))
+	box.add_child(row)
+
+	status = Ui.label("", 15, Ui.MAGENTA)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(status)
+	box.add_child(Ui.button("Zurück", _home))
+	Net.start_search()
+	b_host.grab_focus.call_deferred()
+
+
+func _found(h: Dictionary) -> void:
+	if not is_instance_valid(hosts_box):
+		return
+	var key: Variant = h.id if h.id else h.ip
+	var m_lbl := "Gun Game" if str(h.get("mode", "dm")) == "gungame" else "Deathmatch"
+	var text := "%s  ·  %s  ·  %d/%d" % [h.name, m_lbl, h.n, Net.MAX_PLAYERS]
+	if hosts.has(key):
+		var known: Dictionary = hosts[key]
+		known.seen = Time.get_ticks_msec()
+		if not h.ip in known.ips:
+			known.ips.append(h.ip)
+		if is_instance_valid(known.button):
+			known.button.text = text
+		return
+	if hosts.is_empty():
+		for c in hosts_box.get_children():
+			c.queue_free()
+	var ips: Array = [h.ip]
+	var b := Ui.button(text, func() -> void: _join(ips[0], ips), 0, true)
+	hosts[key] = {"ips": ips, "button": b, "seen": Time.get_ticks_msec()}
+	hosts_box.add_child(b)
+
+
+func _drop_hosts() -> void:
+	if not is_instance_valid(hosts_box):
+		return
+	for key in hosts.keys():
+		if Time.get_ticks_msec() - hosts[key].seen > 6000:
+			if is_instance_valid(hosts[key].button):
+				hosts[key].button.queue_free()
+			hosts.erase(key)
+			if hosts.is_empty():
+				hosts_box.add_child(Ui.label("Suche im WLAN läuft ...", 15, Ui.MUTED))
+
+
+func _join(address: String, others := []) -> void:
+	if address.strip_edges().is_empty():
+		status.text = "Bitte einen Einladungscode oder eine IP-Adresse eingeben."
+		return
+	var err := Net.join(address, others)
+	if err.is_empty():
+		_lobby()
+	else:
+		status.text = err
+
+
+func _lobby() -> void:
+	var box := _page(480, true)
+	box.add_theme_constant_override("separation", 6)
+	_head(box, "LOBBY", 34)
+	if Net.is_host():
+		invite = VBoxContainer.new()
+		invite.add_theme_constant_override("separation", 6)
+		box.add_child(invite)
+		_fill_invite()
+	lobby_list = VBoxContainer.new()
+	lobby_list.add_theme_constant_override("separation", 4)
+	box.add_child(lobby_list)
+	var focus_btn: Button
+	if Net.is_host():
+		_match_options(box)
+		focus_btn = Ui.button("Match starten", Net.start_match, 0, true)
+		box.add_child(focus_btn)
+	else:
+		ready_button = Ui.button("Bereit", func() -> void:
+			Net.me.ready = not Net.me.ready
+			Net.changed_me()
+			_fill_lobby(), 0, true)
+		box.add_child(ready_button)
+		focus_btn = ready_button
+	leave_button = Ui.button("Lobby verlassen", Net.leave)
+	box.add_child(leave_button)
+	_build_lobby_chat()
+	_fill_lobby()
+	focus_btn.grab_focus.call_deferred()
+
+
+func _build_lobby_chat() -> void:
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -24 - Ui.notch(screen).y
+	p.offset_top = 20
+	screen.add_child(p)
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(340, 260)
+	vb.add_theme_constant_override("separation", 6)
+	p.add_child(vb)
+	vb.add_child(Ui.label("LOBBY-CHAT", 15, Ui.CYAN))
+	chat_text = RichTextLabel.new()
+	chat_text.bbcode_enabled = true
+	chat_text.scroll_following = true
+	chat_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(chat_text)
+	for entry in Net.chat_log:
+		_append_chat(entry.who, entry.text)
+	var row := HBoxContainer.new()
+	var inp := LineEdit.new()
+	inp.placeholder_text = "Nachricht ..."
+	inp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inp.text_submitted.connect(func(t: String) -> void:
+		Net.chat(t)
+		inp.text = "")
+	row.add_child(inp)
+	row.add_child(Ui.button("OK", func() -> void:
+		Net.chat(inp.text)
+		inp.text = "", 58))
+	vb.add_child(row)
+	var qrow := HBoxContainer.new()
+	for msg in Data.QUICK_CHAT.slice(0, 3):
+		var qb := Ui.button(msg, func() -> void: Net.chat(msg))
+		qb.custom_minimum_size.y = 32
+		qb.add_theme_font_size_override("font_size", 13)
+		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		qrow.add_child(qb)
+	vb.add_child(qrow)
+
+
+func _fill_invite() -> void:
+	if not is_instance_valid(invite):
+		return
+	for c in invite.get_children():
+		c.queue_free()
+	var lan := Net.addresses()
+	if not lan.is_empty():
+		invite.add_child(Ui.label("LAN-Adresse: %s:%d" % [lan[0], Net.PORT], 15, Ui.MUTED))
+	match Net.internet.state:
+		Online.OFF:
+			invite.add_child(Ui.button("Internet öffnen (UPnP-Einladungscode)", Net.internet.open))
+		Online.ASKING:
+			invite.add_child(Ui.label("Frage Router nach Portfreigabe (UPnP) ...", 15, Ui.AMBER))
+		Online.OPEN, Online.BY_HAND:
+			var row := HBoxContainer.new()
+			row.add_child(Ui.label("Code: " + Net.internet.code, 18, Ui.GREEN))
+			row.add_child(Ui.button("Kopieren", func() -> void: DisplayServer.clipboard_set(Net.internet.code), 110))
+			invite.add_child(row)
+			if not Net.internet.note.is_empty():
+				var nl := Ui.label(Net.internet.note, 13, Ui.AMBER)
+				nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				invite.add_child(nl)
+		Online.FAILED:
+			var fl := Ui.label(Net.internet.note, 13, Ui.MAGENTA)
+			fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			invite.add_child(fl)
+			invite.add_child(Ui.button("Erneut versuchen", Net.internet.open))
+
+
+func _fill_lobby() -> void:
+	if not is_instance_valid(lobby_list):
+		return
+	for c in lobby_list.get_children():
+		c.queue_free()
+	if Net.players.is_empty():
+		lobby_list.add_child(Ui.label("Verbinde mit Gastgeber ...", 16, Ui.AMBER))
+		return
+	for id in Net.players:
+		var p: Dictionary = Net.players[id]
+		var row := HBoxContainer.new()
+		var sys_tag := "Android" if p.sys == "handy" else "PC"
+		var ping_s := (" · %d ms" % int(Net.pings.get(id, 0))) if id != 1 and Net.is_host() else ""
+		var ready_s := " ✓" if p.ready or id == 1 else ""
+		var lbl := Ui.label("%s  [%s]%s%s" % [p.name, sys_tag, ping_s, ready_s], 16, Ui.CYAN if id == Net.my_id() else Ui.TEXT)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		if Net.is_host() and id != 1:
+			var kb := Ui.button("X", Net.kick.bind(id), 40)
+			kb.custom_minimum_size.y = 32
+			row.add_child(kb)
+		lobby_list.add_child(row)
+	if is_instance_valid(ready_button):
+		ready_button.text = "Bereit ✓" if Net.me.ready else "Bereit melden"
+
+
+func _chatted(who: String, text: String, _id: int) -> void:
+	_append_chat(who, text)
+
+
+func _append_chat(who: String, text: String) -> void:
+	if not is_instance_valid(chat_text):
+		return
+	if who.is_empty():
+		chat_text.append_text("[color=#7d98b3]%s[/color]\n" % text)
+	else:
+		chat_text.append_text("[color=#00f0ff]%s:[/color] %s\n" % [who, text])
+
+
+func _options() -> void:
+	var box := _page(480, false)
+	_head(box, "EINSTELLUNGEN")
+	_option(box, "Grafik", ["Niedrig", "Mittel", "Hoch"], Arena.quality, func(i: int) -> void:
+		Arena.quality = i
+		_graphics()
+		_save())
+	if not OS.has_feature("mobile"):
+		var fs := CheckButton.new()
+		fs.text = "Vollbild (F11)"
+		fs.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		fs.toggled.connect(func(on: bool) -> void:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+			_save())
+		box.add_child(fs)
+
+	_slider(box, "Maus-Empfindl.", 0.3, 2.5, Controls.mouse_sens, func(v: float) -> void:
+		Controls.mouse_sens = v
+		_save())
+	_slider(box, "Stick-Empfindl.", 0.3, 2.5, Controls.pad_sens, func(v: float) -> void:
+		Controls.pad_sens = v
+		_save())
+	_slider(box, "Stick-Totzone", 0.05, 0.35, Controls.deadzone, func(v: float) -> void:
+		Controls.deadzone = v
+		Controls.apply_bindings()
+		_save())
+	_slider(box, "Effekte (SFX)", 0.0, 1.0, Sfx.volume, func(v: float) -> void:
+		Sfx.volume = v
+		_save())
+	_slider(box, "Synthwave-Musik", 0.0, 1.0, Sfx.music, func(v: float) -> void:
+		Sfx.music = v
+		_save())
+
+	var aa := CheckButton.new()
+	aa.text = "Controller Zielhilfe (AYN Thor / Gamepad)"
+	aa.button_pressed = Controls.aim_assist
+	aa.toggled.connect(func(on: bool) -> void:
+		Controls.aim_assist = on
+		_save())
+	box.add_child(aa)
+
+	var vib := CheckButton.new()
+	vib.text = "Controller-Rumble / Vibration"
+	vib.button_pressed = Controls.vibration
+	vib.toggled.connect(func(on: bool) -> void:
+		Controls.vibration = on
+		_save())
+	box.add_child(vib)
+
+	var inv := CheckButton.new()
+	inv.text = "Y-Achse umkehren"
+	inv.button_pressed = Controls.invert_y
+	inv.toggled.connect(func(on: bool) -> void:
+		Controls.invert_y = on
+		_save())
+	box.add_child(inv)
+
+	var upd := Ui.button("Nach Updates suchen (GitHub)", func() -> void:
+		if updater:
+			updater.check(true), 0, true)
+	box.add_child(upd)
+	var b_back := Ui.button("Zurück", _home)
+	box.add_child(b_back)
+	upd.grab_focus.call_deferred()
+
+
+func _slider(box: Container, title_txt: String, mn: float, mx: float, val: float, changed: Callable) -> void:
+	var row := HBoxContainer.new()
+	var l := Ui.label(title_txt, 16, Ui.MUTED)
+	l.custom_minimum_size.x = 148
+	row.add_child(l)
+	var s := HSlider.new()
+	s.min_value = mn
+	s.max_value = mx
+	s.step = 0.05
+	s.value = val
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.value_changed.connect(changed)
+	row.add_child(s)
+	box.add_child(row)
+
+
+# --- Match Lifecycle ---------------------------------------------------------
+
+func _begin(cfg: Dictionary) -> void:
+	if is_instance_valid(screen):
+		screen.queue_free()
+	if is_instance_valid(popup):
+		popup.queue_free()
+	if is_instance_valid(stage):
+		stage.queue_free()
+		stage = null
+		model = null
+		stage_cam = null
+	hud.reset()
+	hud.show()
+	controls.show()
+	game.start(cfg)
+
+
+func _pause() -> void:
+	if not game.active:
+		return
+	if is_instance_valid(popup):
+		popup.queue_free()
+		popup = null
+		game.paused = false
+		controls.set_mouse_captured(true)
+		return
+	game.paused = true
+	controls.set_mouse_captured(false)
+	popup = Control.new()
+	popup.theme = Ui.theme()
+	popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(popup)
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.03, 0.06, 0.72)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	popup.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	popup.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(380, 0)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	_head(box, "PAUSE", 34)
+	var b_cont := Ui.button("Weiterspielen", _pause, 0, true)
+	box.add_child(b_cont)
+	if Net.online:
+		box.add_child(Ui.button("Chat öffnen", func() -> void:
+			_pause()
+			_talk()))
+	box.add_child(Ui.button("Match verlassen", func() -> void:
+		if is_instance_valid(popup):
+			popup.queue_free()
+			popup = null
+		game.stop()
+		hud.hide()
+		controls.hide()
+		Net.in_match = false
+		if Net.online:
+			_lobby()
+		else:
+			_home()))
+	b_cont.grab_focus.call_deferred()
+
+
+func _talk() -> void:
+	if not Net.online or is_instance_valid(talk_box):
+		return
+	game.paused = true
+	controls.set_mouse_captured(false)
+	talk_box = Control.new()
+	talk_box.theme = Ui.theme()
+	talk_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(talk_box)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	talk_box.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(460, 0)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	box.add_child(Ui.label("FUNK-CHAT", 20, Ui.CYAN))
+	var inp := LineEdit.new()
+	inp.placeholder_text = "Nachricht eingeben ..."
+	inp.text_submitted.connect(func(t: String) -> void:
+		Net.chat(t)
+		_talk_close())
+	box.add_child(inp)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	for msg in Data.QUICK_CHAT:
+		grid.add_child(Ui.button(msg, func() -> void:
+			Net.chat(msg)
+			_talk_close()))
+	box.add_child(grid)
+	box.add_child(Ui.button("Schließen", _talk_close))
+	inp.grab_focus.call_deferred()
+
+
+func _talk_close() -> void:
+	if is_instance_valid(talk_box):
+		talk_box.queue_free()
+		talk_box = null
+	if game.active:
+		game.paused = false
+		controls.set_mouse_captured(true)
+
+
+func _ended(res: Dictionary) -> void:
+	hud.hide()
+	controls.hide()
+	game.stop()
+	var box := _page(540, false)
+	_head(box, "MATCH BEENDET", 40)
+	var m_str := "GUN GAME" if str(res.mode) == "gungame" else "DEATHMATCH"
+	box.add_child(Ui.label("SIEGER (%s): %s" % [m_str, str(res.winner).to_upper()], 24, Ui.MAGENTA))
+	box.add_child(Ui.neon_bar(Ui.MAGENTA, 2.0))
+	for i in res.rows.size():
+		var r: Dictionary = res.rows[i]
+		var extra := ("Stufe %d/%d  ·  " % [mini(int(r.gg_tier) + 1, Data.WEAPONS.size()), Data.WEAPONS.size()]) if str(res.mode) == "gungame" else ""
+		box.add_child(Ui.label("%d.  %s  —  %s%d Kills / %d Tode" % [i + 1, r.name, extra, r.kills, r.deaths], 17, Ui.CYAN if i == 0 else Ui.TEXT))
+	var first_btn: Button
+	if Net.online:
+		first_btn = Ui.button("Zurück zur Lobby", _lobby, 0, true)
+		box.add_child(first_btn)
+	else:
+		first_btn = Ui.button("Nochmal spielen", Net.start_match, 0, true)
+		box.add_child(first_btn)
+		box.add_child(Ui.button("Hauptmenü", _home))
+	first_btn.grab_focus.call_deferred()
+
+
+func _net_left(reason: String) -> void:
+	if game.active:
+		game.stop()
+		hud.hide()
+		controls.hide()
+	_network()
+	if not reason.is_empty() and is_instance_valid(status):
+		status.text = reason

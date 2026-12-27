@@ -125,7 +125,7 @@ func _build_head_and_camera() -> void:
 		head.add_child(cam)
 		cam.make_current()
 		vm_root = Node3D.new()
-		vm_root.position = Vector3(0.26, -0.22, -0.44)
+		vm_root.position = Vector3(0.22, -0.19, -0.38)
 		cam.add_child(vm_root)
 		muzzle_light = OmniLight3D.new()
 		muzzle_light.light_energy = 0.0
@@ -153,108 +153,39 @@ func _build_avatar() -> void:
 
 
 static func build_runner_visual(sk: Dictionary) -> Node3D:
-	var root := Node3D.new()
-	var body_m := StandardMaterial3D.new()
-	body_m.albedo_color = sk.body
-	body_m.roughness = 0.45
-	body_m.metallic = 0.55
-
-	var armor_m := StandardMaterial3D.new()
-	armor_m.albedo_color = sk.armor
-	armor_m.roughness = 0.3
-	armor_m.metallic = 0.72
-
-	var visor_m := Arena.neon_mat(sk.visor, 3.2)
-	var trim_m := Arena.neon_mat(sk.trim, 2.4)
-
-	var part := func(sz: Vector3, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = sz
-		mi.mesh = bm
-		mi.material_override = mat
-		mi.position = pos
-		mi.rotation_degrees = rot
-		root.add_child(mi)
-		return mi
-
-	# Legs
-	part.call(Vector3(0.22, 0.78, 0.24), Vector3(-0.16, 0.39, 0), body_m)
-	part.call(Vector3(0.22, 0.78, 0.24), Vector3(0.16, 0.39, 0), body_m)
-	# Knee neon pads
-	part.call(Vector3(0.24, 0.1, 0.26), Vector3(-0.16, 0.45, 0), trim_m)
-	part.call(Vector3(0.24, 0.1, 0.26), Vector3(0.16, 0.45, 0), trim_m)
-	# Torso + armored chestplate
-	part.call(Vector3(0.54, 0.68, 0.34), Vector3(0, 1.12, 0), body_m)
-	part.call(Vector3(0.58, 0.42, 0.38), Vector3(0, 1.2, 0), armor_m)
-	part.call(Vector3(0.32, 0.08, 0.4), Vector3(0, 1.24, 0), trim_m)
-	# Shoulder pauldrons
-	part.call(Vector3(0.24, 0.22, 0.32), Vector3(-0.4, 1.35, 0), armor_m)
-	part.call(Vector3(0.24, 0.22, 0.32), Vector3(0.4, 1.35, 0), armor_m)
-	# Arms
-	part.call(Vector3(0.17, 0.52, 0.18), Vector3(-0.4, 1.0, -0.05), body_m, Vector3(12, 0, 0))
-	part.call(Vector3(0.17, 0.52, 0.18), Vector3(0.4, 1.0, -0.14), body_m, Vector3(40, 0, 0))
-	# Cyber Helmet & glowing visor (facing -Z)
-	part.call(Vector3(0.34, 0.34, 0.36), Vector3(0, 1.66, 0), armor_m)
-	part.call(Vector3(0.32, 0.11, 0.12), Vector3(0, 1.68, -0.15), visor_m)
+	var root := Arena.load_model("runner")
+	_tint_runner(root, sk)
 	return root
 
 
+static func _tint_runner(node: Node, sk: Dictionary) -> void:
+	if node is MeshInstance3D and node.mesh:
+		for si in node.mesh.get_surface_count():
+			var mat: Material = node.mesh.surface_get_material(si)
+			if mat is StandardMaterial3D:
+				var m: StandardMaterial3D = mat.duplicate()
+				match m.resource_name:
+					"Suit":
+						m.albedo_color = sk.body
+					"Armor":
+						m.albedo_color = sk.armor
+					"Visor":
+						m.albedo_color = sk.visor
+						m.emission_enabled = true
+						m.emission = sk.visor
+						m.emission_energy_multiplier = 2.2
+					"Trim":
+						m.albedo_color = sk.trim
+						m.emission_enabled = true
+						m.emission = sk.trim
+						m.emission_energy_multiplier = 1.8
+				node.set_surface_override_material(si, m)
+	for child in node.get_children():
+		_tint_runner(child, sk)
+
+
 static func build_weapon_visual(w: Dictionary) -> Node3D:
-	var root := Node3D.new()
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color("2d3b52")
-	dark.metallic = 0.65
-	dark.roughness = 0.32
-	var chrome := StandardMaterial3D.new()
-	chrome.albedo_color = Color("9cb4cf")
-	chrome.metallic = 0.85
-	chrome.roughness = 0.22
-	var glow := Arena.neon_mat(w.color, 2.6)
-
-	var add_p := func(sz: Vector3, pos: Vector3, mat: Material) -> void:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = sz
-		mi.mesh = bm
-		mi.material_override = mat
-		mi.position = pos
-		root.add_child(mi)
-
-	match str(w.shape):
-		"pistol":
-			add_p.call(Vector3(0.07, 0.10, 0.30), Vector3(0, 0.02, -0.04), dark)
-			add_p.call(Vector3(0.06, 0.14, 0.09), Vector3(0, -0.07, 0.05), dark)
-			add_p.call(Vector3(0.08, 0.025, 0.22), Vector3(0, 0.05, -0.06), glow)
-		"smg":
-			add_p.call(Vector3(0.09, 0.12, 0.42), Vector3(0, 0.02, -0.08), dark)
-			add_p.call(Vector3(0.06, 0.18, 0.07), Vector3(0, -0.10, -0.08), chrome)
-			add_p.call(Vector3(0.10, 0.03, 0.34), Vector3(0, 0.06, -0.10), glow)
-		"shotgun":
-			add_p.call(Vector3(0.11, 0.12, 0.56), Vector3(0, 0.01, -0.14), dark)
-			add_p.call(Vector3(0.12, 0.06, 0.24), Vector3(0, -0.05, -0.16), chrome)
-			add_p.call(Vector3(0.12, 0.03, 0.44), Vector3(0, 0.06, -0.15), glow)
-		"rifle":
-			add_p.call(Vector3(0.09, 0.12, 0.62), Vector3(0, 0.02, -0.16), dark)
-			add_p.call(Vector3(0.06, 0.16, 0.09), Vector3(0, -0.09, -0.12), chrome)
-			add_p.call(Vector3(0.07, 0.06, 0.16), Vector3(0, 0.10, -0.08), chrome)
-			add_p.call(Vector3(0.10, 0.025, 0.48), Vector3(0, 0.04, -0.18), glow)
-		"plasma":
-			add_p.call(Vector3(0.13, 0.15, 0.56), Vector3(0, 0.02, -0.14), dark)
-			add_p.call(Vector3(0.15, 0.07, 0.34), Vector3(0, 0.03, -0.18), glow)
-			add_p.call(Vector3(0.09, 0.09, 0.12), Vector3(0, 0.02, -0.44), chrome)
-		"railgun":
-			add_p.call(Vector3(0.10, 0.12, 0.84), Vector3(0, 0.02, -0.24), dark)
-			add_p.call(Vector3(0.04, 0.05, 0.72), Vector3(-0.05, 0.05, -0.30), chrome)
-			add_p.call(Vector3(0.04, 0.05, 0.72), Vector3(0.05, 0.05, -0.30), chrome)
-			add_p.call(Vector3(0.03, 0.03, 0.78), Vector3(0, 0.04, -0.32), glow)
-		"rocket":
-			add_p.call(Vector3(0.18, 0.18, 0.74), Vector3(0, 0.04, -0.18), dark)
-			add_p.call(Vector3(0.20, 0.05, 0.16), Vector3(0, 0.04, -0.50), glow)
-			add_p.call(Vector3(0.14, 0.14, 0.12), Vector3(0, 0.04, 0.18), chrome)
-		"blade":
-			add_p.call(Vector3(0.05, 0.06, 0.20), Vector3(0, -0.04, 0.02), dark)
-			add_p.call(Vector3(0.025, 0.07, 0.72), Vector3(0, 0.02, -0.38), glow)
+	var root := Arena.load_model("w_" + str(w.shape))
 	return root
 
 
@@ -274,7 +205,7 @@ func _rebuild_weapon_meshes() -> void:
 		vm_root.add_child(vm_weapon)
 	elif is_instance_valid(body_mesh):
 		third_weapon = build_weapon_visual(w)
-		third_weapon.position = Vector3(0.42, 1.16, -0.38)
+		third_weapon.position = Vector3(0.20, 1.18, -0.42)
 		body_mesh.add_child(third_weapon)
 
 
@@ -457,7 +388,7 @@ func update_local_visuals(dt: float) -> void:
 	if is_on_floor() and horiz > 0.6:
 		_vm_bob += dt * 9.5
 	if is_instance_valid(vm_root):
-		var target_pos := Vector3(0.0, -0.17, -0.36) if ads else Vector3(0.26, -0.22, -0.44)
+		var target_pos := Vector3(0.0, -0.145, -0.32) if ads else Vector3(0.22, -0.19, -0.38)
 		var bob := Vector3(cos(_vm_bob) * 0.012, absf(sin(_vm_bob)) * 0.015, 0.0) * (0.25 if ads else 1.0)
 		var kick := Vector3(0, _vm_recoil * 0.14, _vm_recoil * 0.6)
 		vm_root.position = vm_root.position.lerp(target_pos + bob + kick, clampf(18.0 * dt, 0.0, 1.0))

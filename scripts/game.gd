@@ -698,15 +698,56 @@ func _explode_fx(pos: Vector3, col: Color, radius: float) -> void:
 	_sound_at("explosion", pos, false)
 	if DisplayServer.get_name() == "headless":
 		return
-	var mi := MeshInstance3D.new()
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	# Expanding shockwave ring + bright core flash + flying sparks (realistic VFX instead of solid ball)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = maxf(0.35, radius * 0.22)
+	tm.outer_radius = maxf(0.45, radius * 0.28)
+	ring.mesh = tm
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(col, 0.75)
+	rmat.emission_enabled = true
+	rmat.emission = col
+	rmat.emission_energy_multiplier = 3.2
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rmat
+	root.add_child(ring)
+
+	var core := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = maxf(0.45, radius * 0.35)
+	sm.radius = maxf(0.18, radius * 0.14)
 	sm.height = sm.radius * 2.0
-	mi.mesh = sm
-	mi.material_override = Arena.neon_mat(col, 4.5)
-	mi.position = pos
-	add_child(mi)
-	_fx_nodes.append({"node": mi, "t": 0.26, "max": 0.26, "grow": true})
+	core.mesh = sm
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(1.0, 0.92, 0.75, 0.8)
+	cmat.emission_enabled = true
+	cmat.emission = col.lerp(Color("ffe8b8"), 0.55)
+	cmat.emission_energy_multiplier = 4.2
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core.material_override = cmat
+	root.add_child(core)
+
+	var light := OmniLight3D.new()
+	light.light_color = col
+	light.light_energy = 4.5
+	light.omni_range = maxf(6.0, radius * 2.5)
+	root.add_child(light)
+
+	for i in 8:
+		var sp := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.05, 0.05, 0.48)
+		sp.mesh = bm
+		sp.material_override = Arena.neon_mat(col.lerp(Color("ffdd99"), 0.45), 3.8)
+		var dir := Vector3(randf_range(-1, 1), randf_range(0.1, 1.0), randf_range(-1, 1)).normalized()
+		sp.position = dir * randf_range(0.3, maxf(0.6, radius * 0.45))
+		sp.look_at_from_position(sp.position, sp.position + dir)
+		root.add_child(sp)
+
+	_fx_nodes.append({"node": root, "t": 0.28, "max": 0.28, "grow": true})
 
 
 func _step_fx(dt: float) -> void:

@@ -84,14 +84,15 @@ Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chr
 
 ## Selbst bauen & testen
 
-Gebaut mit **Godot 4.7.2** (Jolt Physics, Vulkan Forward+ / Mobile). Alle Icons, Oberflächen und Synthwave-Sounds sind direkt im Repository enthalten bzw. über `tools/make_assets.py` reproduzierbar.
+Gebaut mit **Godot 4.7.2** (Jolt Physics, Vulkan Forward+ / Mobile) und **Blender 5.2.3**. Alle 3D-Modelle, CC0-PBR-Texturen, Oberflächen und Synthwave-Sounds sind direkt im Repository enthalten; Urheber und Lizenzen stehen in [QUELLEN.md](QUELLEN.md).
 
 ```bash
 python tools/make_assets.py                                  # Icons & prozedurale Audio-Assets erzeugen
-tools/build.sh 0.1.0                                         # Windows-ZIP und Android-APK nach build/ bauen
+blender -b --factory-startup -P tools/blender/build_assets.py # Alle 17 realistischen 3D-GLB-Modelle bauen
+tools/build.sh 0.2.0                                         # Windows-ZIP und Android-APK nach build/ bauen
 godot --headless --fixed-fps 60 --path . -- --test=all       # Automatisierte Unit-, Deathmatch- & Gun-Game-Tests
 ```
 
 ---
 
-<p align="center">Gebaut mit der <a href="https://godotengine.org/license">Godot Engine</a> (MIT-Lizenz).</p>
+<p align="center">Gebaut mit der <a href="https://godotengine.org/license">Godot Engine</a> (MIT-Lizenz) und freien CC0-PBR-Assets von <a href="https://polyhaven.com">Poly Haven</a> (<a href="QUELLEN.md">QUELLEN.md</a>).</p>

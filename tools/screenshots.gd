@@ -83,12 +83,12 @@ func _run() -> void:
 		main.hud.hide()
 		main.controls.hide()
 		var hero_cam := Camera3D.new()
-		hero_cam.fov = 62.0
+		hero_cam.fov = 60.0
 		g.add_child(hero_cam)
-		hero_cam.look_at_from_position(Vector3(-15.5, 6.2, 14.5), Vector3(0.0, 2.2, 0.0))
+		hero_cam.look_at_from_position(Vector3(-9.5, 4.8, 15.2), Vector3(0.5, 2.0, -1.5))
 		hero_cam.make_current()
-		g._explode_fx(Vector3(-1.5, 1.5, 5.2), Color("ff2a85"), 3.0)
-		await _snap("titel.jpg", 0.15)
+		g._explode_fx(Vector3(-1.2, 1.3, 4.8), Color("ff4477"), 2.6)
+		await _snap("titel.jpg", 0.08)
 		hero_cam.queue_free()
 		main.hud.show()
 

@@ -222,42 +222,66 @@ func _stage() -> void:
 	add_child(stage)
 	stage.add_child(Arena.environment(Ui.CYAN, Ui.MAGENTA))
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("d8f0ff")
-	sun.light_energy = 1.5
-	sun.rotation_degrees = Vector3(-28, -24, 0)
+	sun.light_color = Color("b6d8ff")
+	sun.light_energy = 1.15
+	sun.rotation_degrees = Vector3(-32, -26, 0)
+	sun.shadow_enabled = Arena.quality >= 1
 	stage.add_child(sun)
-	var key := OmniLight3D.new()
-	key.light_color = Ui.CYAN
-	key.light_energy = 2.4
-	key.omni_range = 9.0
-	key.position = Vector3(1.8, 2.0, 2.2)
+	var key := SpotLight3D.new()
+	key.light_color = Color("99ebff")
+	key.light_energy = 6.2
+	key.spot_range = 12.0
+	key.spot_angle = 52.0
 	stage.add_child(key)
+	key.look_at_from_position(Vector3(1.4, 4.4, 2.2), Vector3(0.7, 1.0, 0.0))
 	var rim := OmniLight3D.new()
 	rim.light_color = Ui.MAGENTA
-	rim.light_energy = 2.8
-	rim.omni_range = 10.0
-	rim.position = Vector3(-1.4, 2.1, -1.6)
+	rim.light_energy = 2.6
+	rim.omni_range = 9.0
+	rim.position = Vector3(-1.3, 2.1, -1.8)
 	stage.add_child(rim)
 
+	# Rain-slicked wet asphalt alley floor
 	var floor_m := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(40, 40)
+	pm.size = Vector2(36, 36)
 	floor_m.mesh = pm
-	floor_m.material_override = Arena._mat(Color.WHITE, 0.35, 0.55, Arena.grid_texture(Ui.CYAN), Vector3(0.4, 0.4, 0.4))
+	floor_m.material_override = Arena.wet_asphalt_mat(Color(0.55, 0.58, 0.65), 0.88)
 	stage.add_child(floor_m)
 
-	# Glowing podium ring
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.95
-	tm.outer_radius = 1.08
-	ring.mesh = tm
-	ring.material_override = Arena.neon_mat(Ui.CYAN, 3.2)
-	ring.position = Vector3(0.7, 0.05, 0)
-	stage.add_child(ring)
+	# Concrete backdrop wall + realistic cyberpunk props (barrier, crate, barrel, streetlamp, billboard)
+	var wall := MeshInstance3D.new()
+	var wm := BoxMesh.new()
+	wm.size = Vector3(18, 7.5, 0.8)
+	wall.mesh = wm
+	wall.material_override = Arena.pbr_mat("concrete_wall", Color("505866"), Vector3(0.22, 0.22, 0.22))
+	wall.position = Vector3(1.5, 3.75, -5.2)
+	stage.add_child(wall)
+
+	var board := MeshInstance3D.new()
+	var bm := PlaneMesh.new()
+	bm.size = Vector2(4.8, 2.3)
+	board.mesh = bm
+	board.rotation_degrees = Vector3(90, 0, 0)
+	board.position = Vector3(1.6, 3.2, -4.74)
+	var bmat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/billboard_0.png"):
+		var btx: Texture2D = load("res://assets/textures/billboard_0.png")
+		bmat.albedo_texture = btx
+		bmat.emission_enabled = true
+		bmat.emission_texture = btx
+		bmat.emission_energy_multiplier = 1.65
+	board.material_override = bmat
+	stage.add_child(board)
+
+	for p in [["barrier", Vector3(2.8, 0, -2.5), -24.0], ["crate", Vector3(-0.7, 0, -2.2), 28.0], ["barrel", Vector3(2.5, 0, -1.2), 0.0], ["streetlamp", Vector3(3.4, 0, -3.4), 150.0]]:
+		var pr := Arena.load_model(p[0])
+		pr.position = p[1]
+		pr.rotation_degrees = Vector3(0, p[2], 0)
+		stage.add_child(pr)
 
 	stage_cam = Camera3D.new()
-	stage_cam.fov = 44.0
+	stage_cam.fov = 42.0
 	stage.add_child(stage_cam)
 	stage_cam.make_current()
 	_show_model()
@@ -271,9 +295,9 @@ func _show_model() -> void:
 	var sk: Dictionary = Data.SKINS[Net.me.skin]
 	model = Fighter.build_runner_visual(sk)
 	var gun := Fighter.build_weapon_visual(Data.WEAPONS[3])
-	gun.position = Vector3(0.42, 1.16, -0.38)
+	gun.position = Vector3(0.22, 1.18, -0.38)
 	model.add_child(gun)
-	model.position = Vector3(0.7, 0.0, 0.0)
+	model.position = Vector3(0.75, 0.0, 0.0)
 	model.rotation.y = turn
 	stage.add_child(model)
 

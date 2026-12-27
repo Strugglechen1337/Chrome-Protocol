@@ -51,6 +51,14 @@ func _run() -> void:
 	main._forge()
 	await _snap("schmiede.jpg", 0.6)
 
+	# Alle neun Waffen für das Arsenal-Bild; nur die Waffe, ohne Menü
+	for i in Data.WEAPONS.size():
+		main.forge_pick = i
+		main._forge()
+		get_viewport().canvas_cull_mask = 0
+		await _snap("waffe_%d.jpg" % i, 0.5)
+		get_viewport().canvas_cull_mask = 0xFFFFFFFF
+
 	# 4. Je ein Blick in jede Arena: Arena, Datei, Waffe, Standort, Ziel, zwei Gegner
 	for s: Array in SHOTS:
 		Net.settings.merge({"mode": "dm", "arena": s[0], "bots": 5, "diff": 2, "minutes": 5, "kill_limit": 25}, true)

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unveröffentlicht
+## 0.3.0 — Waffenschmiede, Sniper und vier neue Arenen
 
 - **Neue Spielfiguren:** Gepanzerte Cyborgs mit echten Texturen, drei Kopfformen und sechs Skins. Sie laufen, springen und zielen jetzt mit richtigen Bewegungen, die Beine folgen der Laufrichtung und beide Hände halten die Waffe.
 - **Neue Waffen:** Pistole, Maschinenpistole, Schrotflinte, Sturmgewehr, Plasmakarabiner, Railgun und Raketenwerfer sind komplett neu gebaut, mit beweglichem Verschluss, Magazin und fein ausgearbeiteten Oberflächen.

@@ -1,49 +1,49 @@
-<p align="center"><img src="docs/titel.jpg" alt="Chrome Protocol: Neon-Sektor 07 im Cyberpunk-Gefecht" width="100%"></p>
+<p align="center"><img src="docs/titel.jpg" alt="Chrome Protocol: Gefecht im Neon-Sektor 07" width="100%"></p>
 
-<h1 align="center">Chrome Protocol</h1>
+<h1 align="center">CHROME PROTOCOL</h1>
 
 <p align="center">
-Cyberpunk-Multiplayer-Arena-Shooter für <b>Windows</b> und <b>Android (inkl. AYN Thor)</b>.<br>
-Windows und Android spielen gemeinsam in einer Lobby — im WLAN oder übers Internet.<br><br>
-<a href="https://github.com/Strugglechen1337/Chrome-Protocol/releases/latest"><b>Neueste Version herunterladen</b></a> · <a href="CHANGELOG.md">Was ist neu?</a>
+<b>Cyberpunk-Arena-Shooter für Windows und Android, auch für den AYN Thor.</b><br>
+Bis zu acht Runner, sechs Arenen, neun Waffen. Allein gegen Bots oder zusammen im WLAN und übers Internet.
 </p>
 
-Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chrome Protocol** treten bis zu 8 Cyber-Runner in **Deathmatch** und **Gun Game** gegeneinander an — allein gegen KI-Bots oder im plattformübergreifenden Netzwerkspiel ohne dedizierten Server.
+<p align="center">
+<a href="https://github.com/Strugglechen1337/Chrome-Protocol/releases/latest"><img src="https://img.shields.io/github/v/release/Strugglechen1337/Chrome-Protocol?style=for-the-badge&label=Version&color=00d9ff&labelColor=0b1220" alt="Neueste Version"></a>
+<img src="https://img.shields.io/badge/Windows%20%2B%20Android-gemeinsam%20spielen-ff2d9a?style=for-the-badge&labelColor=0b1220" alt="Windows und Android spielen gemeinsam">
+<img src="https://img.shields.io/badge/Godot-4.7-8b5cff?style=for-the-badge&labelColor=0b1220" alt="Godot 4.7">
+</p>
+
+<p align="center">
+<a href="https://github.com/Strugglechen1337/Chrome-Protocol/releases/latest"><b>⬇ Herunterladen</b></a> ·
+<a href="#installieren">Installieren</a> ·
+<a href="#steuerung">Steuerung</a> ·
+<a href="#zusammen-spielen">Zusammen spielen</a> ·
+<a href="CHANGELOG.md">Was ist neu?</a>
+</p>
+
+<p align="center"><img src="docs/spielszenen.webp" alt="Spielszenen mit Sturmgewehr, Scharfschützengewehr, Schrotflinte und Raketenwerfer" width="100%"></p>
+
+## Was dich erwartet
+
+- **Wuchtige Waffen:** Harter, sauberer Rückstoß, Trefferkreuz, Schadenszahlen, Funken und Hülsen. Mit Controller spürst du jeden Schuss.
+- **Sniper mit Cyber-Zielfernrohr:** 6- und 12-facher Zoom, ein Kopftreffer schaltet sofort aus.
+- **XP und Waffenschmiede:** Jedes Match bringt XP. Damit schaltest du Lacke, Leuchtfarben und Module frei.
+- **Eigene Sticker:** 16 Motive, die du frei auf deinen Roboter klebst. Deine Mitspieler sehen sie auch.
+- **Zwei Spielarten:** Im **Deathmatch** kämpft jeder gegen jeden. Im **Gun Game** bringt jeder Abschuss die nächste Waffe, und der erste Abschuss mit der Klinge gewinnt.
+- **Ohne Server:** Im WLAN finden sich die Geräte von selbst, übers Internet reicht ein Einladungscode.
+- **Aktuell mit einem Klick:** Das Spiel meldet neue Versionen und lädt sie geprüft herunter.
+
+## Arenen
 
 | | |
-|---|---|
-| ![Neon-Sektor 07](docs/neon_sektor.jpg) | ![Daten-Kern](docs/daten_kern.jpg) |
-| ![Containerhafen](docs/hafen.jpg) | ![U-Bahnhof Null](docs/ubahn.jpg) |
-| ![Nachtmarkt](docs/nachtmarkt.jpg) | ![Skyline 88](docs/skyline.jpg) |
-| ![Waffenschmiede mit Lacken, Visieren und Modulen](docs/schmiede.jpg) | ![Netzwerk-Lobby mit Chat und UPnP](docs/lobby.jpg) |
+|:---:|:---:|
+| ![Neon-Sektor 07](docs/neon_sektor.jpg)<br>**Neon-Sektor 07**<br>Dachplattformen, Holoturm und Sprungfelder im Regen | ![Daten-Kern](docs/daten_kern.jpg)<br>**Daten-Kern**<br>Server-Reaktor mit engen Gängen und Brücken |
+| ![Containerhafen](docs/hafen.jpg)<br>**Containerhafen**<br>Lange Sichtlinien unter der Kranbrücke, ideal für den Sniper | ![U-Bahnhof Null](docs/ubahn.jpg)<br>**U-Bahnhof Null**<br>Bahnsteige, begehbare Züge und Galerien |
+| ![Nachtmarkt](docs/nachtmarkt.jpg)<br>**Nachtmarkt**<br>Enge Gassen, Schaufenster und Dachstege | ![Skyline 88](docs/skyline.jpg)<br>**Skyline 88**<br>Hochhausdächer. Wer danebentritt, stürzt ab |
 
-## Features
+## Waffen
 
-- **Zwei klassische Arena-Modi:**
-  - **Deathmatch:** Jeder gegen jeden mit 5 Startwaffen, schweren Arena-Pickups (*Rail-V8* & *Hydra-RL*), Medkits, Schildzellen, Kill-Limit (10 / 15 / 25) und Zeitlimit (3 / 5 / 8 Min.).
-  - **Gun Game (Waffenleiter):** Alle starten mit der *Chrome-9*. Jeder Abschuss schaltet sofort die nächste der 9 Cyberpunk-Waffen frei — wer mit der letzten (*Overdrive-Klinge*) eliminiert, gewinnt sofort.
-- **Sechs Arenen:**
-  - **Neon-Sektor 07:** Dachplattformen, Holoturm, Rampen und vier Sprungfelder im Regen.
-  - **Daten-Kern:** Server-Reaktor mit engen Gängen und erhöhten Brücken.
-  - **Containerhafen:** Lange Sichtlinien zwischen gestapelten Containern unter der Kranbrücke, ideal für den Sniper.
-  - **U-Bahnhof Null:** Bahnsteige, begehbare Züge und Galerien unter der Erde.
-  - **Nachtmarkt:** Enge Gassen mit Ständen, Schaufenstern und Dachstegen.
-  - **Skyline 88:** Hochhausdächer mit Stegen. Wer daneben tritt, stürzt ab.
-- **XP, Waffenschmiede und Sticker:** Jedes Match bringt XP und neue Stufen. In der Waffenschmiede bekommt jede Waffe Lack, Leuchtfarbe, Visier (Kimme und Korn, Mini- oder Holo-Visier) und ein Modul, das immer einen Vorteil gegen einen Nachteil tauscht. Die eigene Figur lässt sich mit bis zu acht Stickern bekleben, die auch Mitspieler sehen.
-- **Wuchtiges Schussgefühl:** Roboterhände, die jede Waffe wirklich umgreifen, sauberer Rückstoß, Trefferkreuz, Schadenszahlen, Hülsen, Funken und Rumble. Der Sniper hat ein digitales Zielfernrohr mit zwei Vergrößerungen.
-- **Plattformübergreifender Multiplayer (Windows ↔ Android):**
-  - Bis zu **8 Spieler** (Menschen, KI-Bots oder gemischt)
-  - **Heimnetz-Suche (LAN):** Automatische Erkennung per UDP-Broadcast & Subnetz-Scan
-  - **Internet ohne Server:** Automatische Router-Portfreigabe per **UPnP** + 15-stelliger Einladungscode mit Kennwort und Prüfsumme
-  - **Drop-in-Beitritt**, Ping-Anzeige sowie **Lobby- und In-Game-Chat** mit Schnellnachrichten für Handhelds
-- **Optimiert für den AYN Thor & Android-Handhelds:**
-  - Native **Twin-Stick-Steuerung** (Hall-Effekt-Sticks), einstellbare Empfindlichkeit, Totzone, optionale **Controller-Zielhilfe** und **Dual-Motor-Rumble**
-  - Touch-Buttons blenden sich automatisch aus, sobald eine physische Taste oder ein Stick genutzt wird
-  - Automatische GPU-Qualitätswahl (Adreno 730+ startet auf *Hoch*) und dynamische 3D-Skalierung für stabile 60 FPS
-- **In-Game-Updater:** Prüft automatisch neue GitHub-Releases, lädt stückweise mit **SHA-256-Prüfung** herunter und aktualisiert sich unter Windows selbst bzw. startet unter Android direkt den System-Installer.
-- **6 Cyber-Runner-Skins** mit drei Kopfformen und echten Lauf-, Steh- und Sprungbewegungen, Live-3D-Vorschau im Menü und in der Lobby, dazu **vier Cyberpunk-Musikstücke** und Geräusche aus echten Aufnahmen.
-
-## Waffenarsenal (Gun-Game-Leiter)
+<p align="center"><img src="docs/arsenal.jpg" alt="Alle neun Waffen" width="100%"></p>
 
 | Stufe | Waffe | Typ | Besonderheit |
 |---|---|---|---|
@@ -56,6 +56,18 @@ Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chr
 | 7 | **Rail-V8** | Railgun | Sofortiger Hochenergie-Strahl mit hoher Durchschlagskraft |
 | 8 | **Hydra-RL** | Raketenwerfer | Explosive Cyber-Raketen mit großem Explosionsradius |
 | 9 | **Overdrive-Klinge** | Cyber-Klinge *(Finale)* | Bewegungsboost + Kurzstrecken-Energiehieb — Sieg bei Abschuss |
+
+## Waffenschmiede
+
+<p align="center"><img src="docs/schmiede.jpg" alt="Waffenschmiede mit Lacken, Leuchtfarben, Visieren und Modulen" width="85%"></p>
+
+Jede Waffe bekommt ihren eigenen Look. Bei fünf Waffen wählst du außerdem zwischen Kimme und Korn, Mini-Visier und Holo-Visier. Module haben immer einen Vorteil und einen Nachteil, damit es fair bleibt.
+
+## Installieren
+
+**Windows:** Die Datei mit `windows` aus dem [neuesten Release](https://github.com/Strugglechen1337/Chrome-Protocol/releases/latest) laden, entpacken und `ChromeProtocol.exe` starten. Wenn die Firewall fragt, private Netze erlauben, damit das Spiel Lobbys im WLAN findet.
+
+**Android und AYN Thor:** Die Datei mit `android.apk` laden, öffnen und die Installation erlauben. Das Gerät braucht 64 Bit und Vulkan. Sobald du eine Taste oder einen Stick benutzt, verschwinden die Touch-Knöpfe.
 
 ## Steuerung
 
@@ -75,26 +87,22 @@ Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chr
 | Pause / Vollbild | `Start` | `Esc` / `F11` |
 | Menü-Navigation | Steuerkreuz / Stick, `A` Wählen, `B` Zurück, `LB`/`RB` Skin | Maus oder Pfeiltasten |
 
-## Installieren
-
-- **Windows:** `ChromeProtocol-x.y.z-windows-x86_64.zip` herunterladen, entpacken und `ChromeProtocol.exe` starten. Bei der Windows-Firewall für private Netze erlauben, damit LAN-Lobbys gefunden werden.
-- **Android / AYN Thor:** `ChromeProtocol-x.y.z-android.apk` herunterladen, öffnen und Installation aus dieser Quelle erlauben (64-Bit ARM64 mit Vulkan). Auf dem AYN Thor genügt ein Druck auf eine Taste oder einen Stick, um in den reinen Controller-Modus zu wechseln.
-
 ## Zusammen spielen
 
-### Im Heimnetz (WLAN / LAN)
-1. Alle Geräte ins selbe WLAN bringen.
-2. Ein Spieler wählt **Netzwerkspiel → Lobby eröffnen**.
-3. Bei den anderen erscheint die Lobby automatisch unter **Gefundene Spiele im LAN** — antippen und beitreten.
+**Im WLAN:** Einer wählt **Netzwerkspiel → Lobby eröffnen**. Bei den anderen erscheint die Lobby von selbst unter **Gefundene Spiele im LAN**.
 
-### Übers Internet (ohne Server)
-1. Der Gastgeber tippt in der Lobby auf **Internet öffnen (UPnP-Einladungscode)**.
-2. Den erzeugten 15-stelligen Code an Freunde schicken — diese geben ihn unter **Netzwerkspiel** ein und treten direkt bei.
-3. Beim Schließen der Lobby wird die Portfreigabe automatisch wieder zurückgenommen.
+**Übers Internet:** Der Gastgeber tippt in der Lobby auf **Internet öffnen** und verschickt den 15-stelligen Code. Die anderen geben ihn unter **Netzwerkspiel** ein. Der Router muss dafür UPnP erlauben.
 
-## Selbst bauen & testen
+Alle brauchen dieselbe Version des Spiels.
 
-Gebaut mit **Godot 4.7.2** (Jolt Physics, Vulkan Forward+ / Mobile) und **Blender 5.2.3**. Alle 3D-Modelle, CC0-PBR-Texturen, Oberflächen, Geräusche und Musikstücke sind direkt im Repository enthalten; Urheber und Lizenzen stehen in [QUELLEN.md](QUELLEN.md).
+<p align="center"><img src="docs/lobby.jpg" alt="Lobby mit Chat und Spieleinstellungen" width="85%"></p>
+
+<details>
+<summary><b>Selbst bauen und testen</b></summary>
+
+<br>
+
+Gebaut mit **Godot 4.7.2** und **Blender 5.2.3**. Alle Modelle, Texturen, Geräusche und Musikstücke liegen im Repository.
 
 ```bash
 python tools/make_assets.py                                  # Icons erzeugen
@@ -103,11 +111,13 @@ blender -b -Y --factory-startup -P tools/blender/figur_aufbereiten.py -- SOLDATE
 blender -b --factory-startup -P tools/blender/waffen_bauen.py -- assets/models rifle # Eine Waffe bauen und Texturen backen
 blender -b --factory-startup -P tools/blender/haende_bauen.py -- assets/models # Hände, die jede Waffe umgreifen
 python tools/klang.py QUELLORDNER                            # Geräusche und Musik mischen (siehe QUELLEN.md)
-tools/build.sh 0.2.0                                         # Windows-ZIP und Android-APK nach build/ bauen
+tools/build.sh 0.3.0                                         # Windows-ZIP und Android-APK nach build/ bauen
 godot --headless --fixed-fps 60 --path . -- --test=all       # Automatisierte Unit-, Regel-, Deathmatch- & Gun-Game-Tests
 tests/zuzweit.sh                                             # Netzwerkspiel mit zwei Programmen auf einem Rechner
 ```
 
+</details>
+
 ---
 
-<p align="center">Gebaut mit der <a href="https://godotengine.org/license">Godot Engine</a> (MIT-Lizenz) und freien CC0-PBR-Assets von <a href="https://polyhaven.com">Poly Haven</a> (<a href="QUELLEN.md">QUELLEN.md</a>).</p>
+<p align="center">Gebaut mit der <a href="https://godotengine.org">Godot Engine</a>. Danke an alle, die ihre Musik, Geräusche, Modelle und Texturen frei teilen: <a href="QUELLEN.md">Quellen und Lizenzen</a></p>

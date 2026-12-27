@@ -249,3 +249,49 @@ func tempo() -> void:
 		var lights: Array = main.game.find_children("*", "Light3D", true, false).filter(func(l: Light3D) -> bool: return l.shadow_enabled and l.is_visible_in_tree())
 		print("STICKER   %s  Lichter mit Schatten: %s" % [kinds, lights.map(func(l: Light3D) -> String: return l.get_class())])
 		await snap("tempo_%d_%s" % [a, RenderingServer.get_current_rendering_method()])
+
+
+## Kurze Spielszenen für die README, mit --write-movie aufnehmen. Der Spieler zielt und schießt selbst.
+func film() -> void:
+	for c: Array in [
+		[0, "rifle", Vector3(-6, 0.1, 13), Vector3(-6.5, 0.1, 6), Vector3(-3.5, 0.1, 5), false],
+		[2, "sniper", Vector3(-8, 0.1, 20), Vector3(-6.4, 0.1, 10), Vector3(-5.0, 0.1, 8), true],
+		[4, "shotgun", Vector3(-8, 0.1, 15), Vector3(-6.0, 0.1, 10.5), Vector3(-4.0, 0.1, 9.5), false],
+		[5, "rocket", Vector3(-4, 0.1, 10), Vector3(-2.5, 0.1, 3), Vector3(1.0, 0.1, 1), false],
+	]:
+		Net.settings.merge({"mode": "dm", "arena": c[0], "bots": 2, "diff": 0, "minutes": 5, "kill_limit": 25}, true)
+		Net.start_match()
+		await frames(20)
+		var g: Node3D = main.game
+		var me: Fighter = g.local_fighter
+		me.spawn_at(c[2], 0.0)
+		me.unlock_weapon(Data.index(c[1]))
+		for i in 2:
+			g.fighters[i + 1].spawn_at(c[3 + i], 0.0)
+			g.fighters[i + 1].is_bot = false
+		var look := func(f: Fighter, k: float) -> void:
+			var way: Vector3 = f.position + Vector3(0, 1.35, 0) - me.position - Vector3(0, 1.62, 0)
+			me.yaw = lerp_angle(me.yaw, atan2(-way.x, -way.z), k)
+			me.pitch = lerpf(me.pitch, atan2(way.y, Vector2(way.x, way.z).length()), k)
+		look.call(g.fighters[1], 1.0)
+		await frames(20)
+		print("STICKER Szene %d ab Bild %d" % [c[0], Engine.get_process_frames()])
+		if c[5]:
+			Input.action_press("ads")
+		var side := "move_left"
+		for i in 200:
+			me.hp = me.MAX_HP
+			var foe: Fighter = g.fighters[1] if g.fighters[1].alive else g.fighters[2]
+			look.call(foe, 0.16)
+			if i % 26 == 0 and not c[5]:
+				Input.action_release(side)
+				side = "move_right" if side == "move_left" else "move_left"
+				Input.action_press(side)
+			if i > 40 and foe.alive and i % 6 < 4:
+				Input.action_press("fire")
+			else:
+				Input.action_release("fire")
+			await frames(1)
+		print("STICKER Szene %d bis Bild %d, Treffer %d" % [c[0], Engine.get_process_frames(), me.kills])
+		for a in ["ads", "fire", side]:
+			Input.action_release(a)

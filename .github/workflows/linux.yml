@@ -32,7 +32,7 @@ jobs:
           cd spiel
           ./ChromeProtocol.x86_64 --resolution 1280x720 > ../lauf.log 2>&1 & p=$!
           sleep 40; import -window root ../bilder/1-menue.png
-          xdotool key Return; sleep 8; import -window root ../bilder/2-solo.png
+          xdotool key Return; sleep 6; xdotool key Return; sleep 45; import -window root ../bilder/2-match.png
           kill -0 $p; kill $p; wait $p || true
           cat ../lauf.log; ! grep -E "SCRIPT ERROR|Failed loading|Can't load" ../lauf.log
       - name: Selbst-Update

@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- **Neue Spielfiguren:** Gepanzerte Cyborgs mit echten Texturen, drei Kopfformen und sechs Skins. Sie laufen, springen und zielen jetzt mit richtigen Bewegungen, die Beine folgen der Laufrichtung und beide Hände halten die Waffe.
 - **Neue Waffenmodelle:** Alle acht Waffen haben detaillierte Modelle mit Visier, Griffstruktur und Leuchtteilen in ihrer Schussfarbe (Urheber in QUELLEN.md).
 - **Spiel beenden:** Der Knopf ist jetzt unter Windows und Android im Hauptmenü und im Pausemenü. Mitspieler werden dabei sauber abgemeldet.
 - **Netzwerkspiel:** Dash und Nachladen gehen bei Mitspielern nicht mehr verloren, Rail-V8 und Hydra-RL sind nach dem Aufsammeln auch für sie nutzbar, halbautomatische Waffen feuern bei allen gleich. Verlässt der Gastgeber das Match, kehren alle in die Lobby zurück; steigt ein Mitspieler aus, übernimmt ein Bot. Alle Geräte brauchen dieselbe Version.

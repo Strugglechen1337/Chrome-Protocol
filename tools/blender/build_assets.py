@@ -124,104 +124,7 @@ def export_glb(filename):
     print(f"EXPORTED: {filename}", flush=True)
 
 
-# ---------------------------------------------------------------------------
-# 1. REALISTIC TACTICAL CYBER-RUNNER CHARACTER (1.82m tall, facing +Y -> -Z in glTF?
-#    Note: Blender +Y exports to -Z in glTF Y-up! Let's verify: in Blender right-handed Z-up,
-#    +X = right, +Y = forward (-Z in Godot!), +Z = up (+Y in Godot!).
-# ---------------------------------------------------------------------------
-def build_runner():
-    reset_scene()
-    m_suit = make_mat("Suit", (0.09, 0.11, 0.14, 1.0), metallic=0.15, roughness=0.72)
-    m_armor = make_mat("Armor", (0.18, 0.21, 0.26, 1.0), metallic=0.68, roughness=0.34)
-    m_metal = make_mat("Metal", (0.36, 0.40, 0.46, 1.0), metallic=0.88, roughness=0.25)
-    m_rubber = make_mat("Rubber", (0.05, 0.055, 0.065, 1.0), metallic=0.05, roughness=0.85)
-    m_visor = make_mat("Visor", (0.04, 0.90, 1.0, 1.0), metallic=0.85, roughness=0.08, emission=(0.0, 0.92, 1.0), emission_strength=2.6)
-    m_trim = make_mat("Trim", (0.0, 0.85, 1.0, 1.0), metallic=0.3, roughness=0.25, emission=(0.0, 0.85, 1.0), emission_strength=2.0)
-
-    # Combat Boots & Shins (left & right)
-    for sx in (-1.0, 1.0):
-        x = sx * 0.135
-        # Boot sole & foot (toes pointing +Y)
-        add_box(f"BootSole_{sx}", (0.12, 0.27, 0.055), (x, 0.04, 0.028), mat=m_rubber, bevel_w=0.01)
-        add_box(f"BootUpper_{sx}", (0.115, 0.23, 0.12), (x, 0.03, 0.095), mat=m_armor, bevel_w=0.018)
-        # Ankle joint
-        add_cyl(f"Ankle_{sx}", 0.058, 0.055, 0.09, (x, 0.0, 0.17), mat=m_metal)
-        # Calf / Shin + Armored Greave
-        add_cyl(f"Shin_{sx}", 0.064, 0.078, 0.34, (x, -0.005, 0.35), mat=m_suit)
-        add_box(f"Greave_{sx}", (0.105, 0.08, 0.28), (x, 0.045, 0.36), (-6, 0, 0), mat=m_armor, bevel_w=0.016)
-        add_box(f"ShinLED_{sx}", (0.016, 0.016, 0.14), (x + sx * 0.055, 0.03, 0.36), mat=m_trim, bevel_w=0.003)
-        # Sculpted Knee Pad
-        add_sphere(f"Knee_{sx}", 0.072, (0.95, 0.85, 1.05), (x, 0.052, 0.54), mat=m_armor)
-        # Thigh + Tactical Thigh Plate & Holster
-        add_cyl(f"Thigh_{sx}", 0.082, 0.098, 0.36, (x, 0.0, 0.72), mat=m_suit)
-        add_box(f"ThighPlate_{sx}", (0.12, 0.14, 0.24), (x + sx * 0.025, 0.02, 0.74), (0, sx * 8, 0), mat=m_armor, bevel_w=0.018)
-        if sx > 0:
-            add_box("Holster", (0.06, 0.11, 0.16), (x + 0.095, 0.01, 0.74), mat=m_rubber, bevel_w=0.01)
-
-    # Pelvis & Tactical Utility Belt with Pouches
-    add_box("Pelvis", (0.34, 0.21, 0.17), (0, 0.0, 0.94), mat=m_suit, bevel_w=0.03)
-    add_box("Belt", (0.38, 0.24, 0.075), (0, 0.0, 1.01), mat=m_rubber, bevel_w=0.012)
-    add_box("BeltBuckle", (0.09, 0.04, 0.065), (0, 0.125, 1.01), mat=m_metal, bevel_w=0.008)
-    for px in (-0.16, -0.09, 0.09, 0.16):
-        add_box(f"Pouch_{px}", (0.055, 0.05, 0.085), (px, 0.125, 0.99), mat=m_armor, bevel_w=0.008)
-
-    # Athletic Tapered Torso + Layered Ballistic Chest Rig
-    add_cyl("Abdomen", 0.155, 0.185, 0.24, (0, 0.0, 1.13), mat=m_suit)
-    add_box("ChestBase", (0.39, 0.24, 0.28), (0, 0.0, 1.32), mat=m_suit, bevel_w=0.04)
-    # Front ceramic ballistic plate (angled tactical chest)
-    add_box("ChestPlateFront", (0.33, 0.09, 0.26), (0, 0.115, 1.33), (-8, 0, 0), mat=m_armor, bevel_w=0.022)
-    add_box("ChestPlateUpper", (0.28, 0.06, 0.10), (0, 0.135, 1.41), (-16, 0, 0), mat=m_armor, bevel_w=0.014)
-    add_box("ChestMag1", (0.055, 0.045, 0.11), (-0.08, 0.155, 1.24), mat=m_rubber, bevel_w=0.008)
-    add_box("ChestMag2", (0.055, 0.045, 0.11), (0.0, 0.155, 1.24), mat=m_rubber, bevel_w=0.008)
-    add_box("ChestMag3", (0.055, 0.045, 0.11), (0.08, 0.155, 1.24), mat=m_rubber, bevel_w=0.008)
-    add_box("ChestCoreLED", (0.14, 0.02, 0.022), (0, 0.168, 1.38), mat=m_trim, bevel_w=0.004)
-    # Back Exo-Pack & Spine Cyber-Links
-    add_box("BackPack", (0.26, 0.11, 0.30), (0, -0.145, 1.33), mat=m_armor, bevel_w=0.02)
-    for i in range(4):
-        add_box(f"Spine_{i}", (0.055, 0.035, 0.042), (0, -0.20, 1.22 + i * 0.068), mat=m_metal, bevel_w=0.006)
-    add_box("SpineLED", (0.018, 0.018, 0.22), (0, -0.212, 1.32), mat=m_trim, bevel_w=0.003)
-
-    # Armored Collar & Neck
-    add_cyl("Neck", 0.064, 0.062, 0.11, (0, 0.0, 1.50), mat=m_rubber)
-    add_torus("Collar", 0.115, 0.026, (0, 0.0, 1.48), (8, 0, 0), mat=m_armor)
-
-    # Sculpted Tactical Cyberpunk Helmet (contoured, NOT a box!)
-    add_sphere("HelmetDome", 0.128, (0.94, 1.10, 1.04), (0, -0.005, 1.665), mat=m_armor, segs=24, rings=16)
-    # Brow ridge & jaw mandible guard
-    add_box("HelmetBrow", (0.20, 0.12, 0.045), (0, 0.075, 1.715), (14, 0, 0), mat=m_armor, bevel_w=0.012)
-    add_box("JawGuard", (0.175, 0.12, 0.085), (0, 0.075, 1.585), (-12, 0, 0), mat=m_armor, bevel_w=0.018)
-    # Curved wrap-around glowing Visor
-    add_sphere("HelmetVisor", 0.118, (0.96, 1.06, 0.42), (0, 0.036, 1.662), mat=m_visor, segs=24, rings=12)
-    # Ear comms pods + thin tactical antenna
-    for sx in (-1.0, 1.0):
-        add_cyl(f"EarPod_{sx}", 0.042, 0.038, 0.045, (sx * 0.125, -0.005, 1.655), (0, 90, 0), mat=m_metal)
-    add_cyl("Antenna", 0.006, 0.003, 0.22, (-0.138, -0.03, 1.79), (-10, 0, 0), segs=10, mat=m_metal)
-    add_sphere("AntennaTip", 0.009, (1, 1, 1), (-0.138, -0.05, 1.90), mat=m_trim, segs=10, rings=8)
-
-    # Arms (combat ready posture holding rifle forward toward +Y)
-    # Left arm angled forward-inward to support weapon handguard
-    add_sphere("ShoulderL", 0.088, (1.1, 1.0, 0.95), (-0.26, 0.0, 1.40), mat=m_armor)
-    add_box("PauldronL", (0.12, 0.17, 0.13), (-0.295, 0.0, 1.41), (0, 18, 0), mat=m_armor, bevel_w=0.02)
-    add_cyl("UpperArmL", 0.056, 0.064, 0.27, (-0.28, 0.05, 1.25), (24, 0, 0), mat=m_suit)
-    add_sphere("ElbowL", 0.056, (1, 1, 1), (-0.27, 0.11, 1.13), mat=m_metal)
-    add_cyl("ForearmL", 0.050, 0.056, 0.25, (-0.19, 0.22, 1.16), (78, 0, -34), mat=m_armor)
-    add_box("GloveL", (0.075, 0.09, 0.065), (-0.09, 0.33, 1.18), mat=m_rubber, bevel_w=0.014)
-
-    # Right arm positioned to hold weapon grip (+X, +Y)
-    add_sphere("ShoulderR", 0.088, (1.1, 1.0, 0.95), (0.26, 0.0, 1.40), mat=m_armor)
-    add_box("PauldronR", (0.12, 0.17, 0.13), (0.295, 0.0, 1.41), (0, -18, 0), mat=m_armor, bevel_w=0.02)
-    add_cyl("UpperArmR", 0.056, 0.064, 0.27, (0.27, 0.06, 1.25), (28, 0, 0), mat=m_suit)
-    add_sphere("ElbowR", 0.056, (1, 1, 1), (0.26, 0.13, 1.13), mat=m_metal)
-    add_cyl("ForearmR", 0.050, 0.056, 0.24, (0.24, 0.25, 1.16), (82, 0, 10), mat=m_armor)
-    add_box("GloveR", (0.075, 0.09, 0.065), (0.22, 0.37, 1.18), mat=m_rubber, bevel_w=0.014)
-
-    export_glb("runner.glb")
-
-
-# ---------------------------------------------------------------------------
-# 2. 8 REALISTIC TACTICAL CYBERPUNK WEAPONS (forward = +Y in Blender -> -Z in Godot)
-# ---------------------------------------------------------------------------
-# Die Waffen kommen aus freien Vorlagen: tools/blender/waffen_aufbereiten.py
+# Figur und Waffen kommen aus freien Vorlagen: figur_aufbereiten.py und waffen_aufbereiten.py
 
 
 # ---------------------------------------------------------------------------
@@ -304,7 +207,6 @@ def repack_polyhaven(folder_name, out_name, scale_factor=1.0):
 
 
 def main():
-    build_runner()
     build_streetlamp()
     build_server_rack()
     build_hvac()

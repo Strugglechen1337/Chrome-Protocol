@@ -293,11 +293,8 @@ func _show_model() -> void:
 		model.queue_free()
 	if not is_instance_valid(stage):
 		return
-	var sk: Dictionary = Data.SKINS[Net.me.skin]
-	model = Fighter.build_runner_visual(sk)
-	var gun := Fighter.build_weapon_visual(Data.WEAPONS[3])
-	gun.position = Vector3(0.22, 1.18, -0.38)
-	model.add_child(gun)
+	model = Runner.create(Net.me.skin)
+	model.hold(Data.WEAPONS[3])
 	model.position = Vector3(0.75, 0.0, 0.0)
 	model.rotation.y = turn
 	stage.add_child(model)
@@ -803,7 +800,7 @@ func _options() -> void:
 	box.add_child(upd)
 	var b_back := Ui.button("Zurück", _home)
 	box.add_child(b_back)
-	var cr := Ui.label("Waffenmodelle: vinish.dev (CC BY 4.0, verändert), Mint (CC0) · Umgebung: Poly Haven (CC0) · Alle Quellen: QUELLEN.md auf GitHub", 12, Ui.MUTED)
+	var cr := Ui.label("Waffen: vinish.dev (CC BY 4.0, verändert), Mint (CC0) · Figuren: Irondust, Quaternius (CC0) · Umgebung: Poly Haven (CC0) · Alle Quellen: QUELLEN.md auf GitHub", 12, Ui.MUTED)
 	cr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(cr)
 	upd.grab_focus.call_deferred()

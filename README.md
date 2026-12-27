@@ -33,7 +33,7 @@ Neonlicht, Regen-Dunst, Sprungfelder und Hochgeschwindigkeits-Gefechte: In **Chr
   - Touch-Buttons blenden sich automatisch aus, sobald eine physische Taste oder ein Stick genutzt wird
   - Automatische GPU-Qualitätswahl (Adreno 730+ startet auf *Hoch*) und dynamische 3D-Skalierung für stabile 60 FPS
 - **In-Game-Updater:** Prüft automatisch neue GitHub-Releases, lädt stückweise mit **SHA-256-Prüfung** herunter und aktualisiert sich unter Windows selbst bzw. startet unter Android direkt den System-Installer.
-- **6 Cyber-Runner-Skins** mit Live-3D-Vorschau im Menü & Lobby sowie **prozeduraler Synthwave-Soundtrack** und Waffen-SFX.
+- **6 Cyber-Runner-Skins** mit drei Kopfformen und echten Lauf-, Steh- und Sprungbewegungen, Live-3D-Vorschau im Menü & Lobby sowie **prozeduraler Synthwave-Soundtrack** und Waffen-SFX.
 
 ## Waffenarsenal (Gun-Game-Leiter)
 
@@ -88,7 +88,8 @@ Gebaut mit **Godot 4.7.2** (Jolt Physics, Vulkan Forward+ / Mobile) und **Blende
 
 ```bash
 python tools/make_assets.py                                  # Icons & prozedurale Audio-Assets erzeugen
-blender -b --factory-startup -P tools/blender/build_assets.py # Figur und Umgebungsmodelle bauen
+blender -b --factory-startup -P tools/blender/build_assets.py # Umgebungsmodelle bauen
+blender -b -Y --factory-startup -P tools/blender/figur_aufbereiten.py -- SOLDATEN BEWEGUNGEN.glb assets # Figur, Bewegungen und Skins (siehe QUELLEN.md)
 blender -b --factory-startup -P tools/blender/waffen_aufbereiten.py -- VORLAGEN assets/models # Waffen aus den Vorlagen (siehe QUELLEN.md)
 tools/build.sh 0.2.0                                         # Windows-ZIP und Android-APK nach build/ bauen
 godot --headless --fixed-fps 60 --path . -- --test=all       # Automatisierte Unit-, Regel-, Deathmatch- & Gun-Game-Tests

@@ -68,6 +68,17 @@ func run() -> void:
 	await frames(15)
 	check.call(f[2].hp + f[2].shield >= 150.0, "Container schützt vor Explosionen")
 
+	for i in Data.SKINS.size():
+		var fig := Runner.create(i)
+		main.add_child(fig)
+		for w in Data.WEAPONS:
+			fig.hold(w)
+		var heads := fig.find_children("Head*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.visible)
+		check.call(heads.size() == 1 and fig._anim.current_animation == "idle_kurz", "Skin %s hat genau einen Kopf und steht" % Data.SKINS[i].name)
+		fig.move(Vector3(0, 0, 8), true, 0.1)
+		check.call(fig._anim.current_animation == "run_kurz" and fig._anim.speed_scale < 0.0, "Rückwärts laufen spielt rückwärts")
+		fig.queue_free()
+
 	f = await _begin(0)
 	f[0].is_local = true
 	f[1].is_bot = true

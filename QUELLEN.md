@@ -1,12 +1,17 @@
 # Quellen und Lizenzen
 
-**Chrome Protocol** verwendet freie CC0-PBR-Texturen, HDRIs und 3D-Props von [Poly Haven](https://polyhaven.com) freie Waffenmodelle sowie eigens in Blender 5.2.3 erzeugte 3D-Modelle (Cyber-Runner, Straßenlaternen, Server-Racks, HVAC-Anlagen, Sprungfelder) und prozedurale Synthwave-/Waffen-Sounds.
+**Chrome Protocol** verwendet freie CC0-PBR-Texturen, HDRIs und 3D-Props von [Poly Haven](https://polyhaven.com) freie Figuren und Waffenmodelle sowie eigens in Blender 5.2.3 erzeugte 3D-Modelle (Straßenlaternen, Server-Racks, HVAC-Anlagen, Sprungfelder) und prozedurale Synthwave-/Waffen-Sounds.
 
 ## Oberflächen, Himmel & Props: CC0 (Poly Haven)
 
 - **PBR-Materialien:** `asphalt_04`, `concrete_floor_worn_001`, `concrete_wall_003`, `metal_plate_02`, `corrugated_iron_02`, `container_side`
 - **HDRI-Nachthimmel:** `rogland_moonlit_night`
 - **3D-Modelle:** `concrete_road_barrier_02`, `old_military_crate`, `portable_generator`, `Barrel_01`
+
+## Spielfiguren und Bewegungen: CC0
+
+- **Figur:** [Sci-fi soldier](https://opengameart.org/content/sci-fi-soldier) von Irondust (OpenGameArt). Texturen verkleinert und für die sechs Skins umgefärbt.
+- **Bewegungen:** [Universal Animation Library](https://opengameart.org/content/universal-animation-library) von [Quaternius](https://quaternius.com). Auf das Skelett der Figur übertragen, Arme an die Waffen angepasst (`tools/blender/figur_aufbereiten.py`).
 
 ## Waffen: CC BY 4.0 (vinish.dev)
 

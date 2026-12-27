@@ -66,10 +66,10 @@ var _bot_diff := 1
 # Scene components
 var head: Node3D
 var cam: Camera3D
-var body_mesh: Node3D
+var body_mesh: Runner
 var vm_root: Node3D
 var vm_weapon: Node3D
-var third_weapon: Node3D
+var _seen_pos := Vector3.INF
 var muzzle_light: OmniLight3D
 var name_label: Label3D
 var _vm_recoil := 0.0
@@ -139,12 +139,9 @@ func _build_head_and_camera() -> void:
 
 
 func _build_avatar() -> void:
-	var sk: Dictionary = Data.SKINS[skin_idx]
-	body_mesh = build_runner_visual(sk)
-	add_child(body_mesh)
-	if is_local:
-		body_mesh.visible = false
-	else:
+	if not is_local:
+		body_mesh = Runner.create(skin_idx)
+		add_child(body_mesh)
 		name_label = Label3D.new()
 		name_label.text = pname
 		name_label.font_size = 42
@@ -152,45 +149,8 @@ func _build_avatar() -> void:
 		name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		name_label.no_depth_test = false
 		name_label.position = Vector3(0, 2.25, 0)
-		name_label.modulate = sk.visor
+		name_label.modulate = Data.SKINS[skin_idx].visor
 		add_child(name_label)
-
-
-static func build_runner_visual(sk: Dictionary) -> Node3D:
-	var root := Arena.load_model("runner")
-	_tint_runner(root, sk)
-	return root
-
-
-static func _tint_runner(node: Node, sk: Dictionary) -> void:
-	if node is MeshInstance3D and node.mesh:
-		for si in node.mesh.get_surface_count():
-			var mat: Material = node.mesh.surface_get_material(si)
-			if mat is StandardMaterial3D:
-				var m: StandardMaterial3D = mat.duplicate()
-				match m.resource_name:
-					"Suit":
-						m.albedo_color = sk.body
-					"Armor":
-						m.albedo_color = sk.armor
-					"Visor":
-						m.albedo_color = sk.visor
-						m.emission_enabled = true
-						m.emission = sk.visor
-						m.emission_energy_multiplier = 2.2
-					"Trim":
-						m.albedo_color = sk.trim
-						m.emission_enabled = true
-						m.emission = sk.trim
-						m.emission_energy_multiplier = 1.8
-				node.set_surface_override_material(si, m)
-	for child in node.get_children():
-		_tint_runner(child, sk)
-
-
-static func build_weapon_visual(w: Dictionary) -> Node3D:
-	var root := Arena.load_model("w_" + str(w.shape))
-	return root
 
 
 func _rebuild_weapon_meshes() -> void:
@@ -201,16 +161,11 @@ func _rebuild_weapon_meshes() -> void:
 	if is_instance_valid(vm_weapon):
 		vm_weapon.queue_free()
 		vm_weapon = null
-	if is_instance_valid(third_weapon):
-		third_weapon.queue_free()
-		third_weapon = null
 	if is_local and is_instance_valid(vm_root):
-		vm_weapon = build_weapon_visual(w)
+		vm_weapon = Arena.load_model("w_" + str(w.shape))
 		vm_root.add_child(vm_weapon)
 	elif is_instance_valid(body_mesh):
-		third_weapon = build_weapon_visual(w)
-		third_weapon.position = Vector3(0.20, 1.18, -0.42)
-		body_mesh.add_child(third_weapon)
+		body_mesh.hold(w)
 
 
 func weapon() -> Dictionary:
@@ -238,8 +193,7 @@ func spawn_at(pos: Vector3, look_yaw: float) -> void:
 	for i in Data.WEAPONS.size():
 		ammo[i] = int(Data.WEAPONS[i].mag)
 	visible = true
-	if body_mesh:
-		body_mesh.visible = not is_local
+	_seen_pos = Vector3.INF
 	_apply_rotations()
 	_rebuild_weapon_meshes()
 
@@ -412,9 +366,24 @@ func update_remote_visuals(dt: float) -> void:
 		pitch = lerpf(pitch, net_pitch, clampf(18.0 * dt, 0.0, 1.0))
 		_apply_rotations()
 	_rebuild_weapon_meshes()
+	_animate(dt)
 	if is_instance_valid(name_label):
 		name_label.visible = alive
 		name_label.text = "%s  [%d]" % [pname, ceili(hp + shield)]
+
+
+## Bewegung aus der sichtbaren Position ableiten, das passt für Bots, Gastgeber und Mitspieler gleich.
+func _animate(dt: float) -> void:
+	if not alive or not is_instance_valid(body_mesh) or dt <= 0.0:
+		return
+	var v := (global_position - _seen_pos) / dt if _seen_pos.is_finite() else Vector3.ZERO
+	_seen_pos = global_position
+	if v.length() > 40.0:
+		v = Vector3.ZERO  # Teleport
+	var from := global_position + Vector3(0, 0.4, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, -0.95, 0), 1)
+	var grounded := not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	body_mesh.move(global_basis.inverse() * v, grounded, dt)
 
 
 func take_damage(amount: float) -> bool:

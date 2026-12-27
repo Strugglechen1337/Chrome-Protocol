@@ -434,14 +434,25 @@ func _home() -> void:
 	box.add_child(b_solo)
 	box.add_child(Ui.button("Netzwerkspiel (LAN / Internet)", _network, 0, true))
 	box.add_child(Ui.button("Einstellungen & Updates", _options))
-	if not OS.has_feature("mobile"):
-		box.add_child(Ui.button("Beenden", func() -> void: get_tree().quit()))
+	box.add_child(Ui.button("Spiel beenden", _quit))
 	box.add_child(Ui.neon_bar(Color(Ui.CYAN, 0.3), 1.0))
 	box.add_child(Ui.label("Version %s  ·  Windows & Android (AYN Thor)" % ReleaseUpdater.version(), 14, Ui.MUTED))
 	var ctrl_hint := Ui.label("Controller/AYN Thor: Sticks bewegen/zielen · RT Feuer · LT Zoom · A Sprung · B Dash · X Laden · RB Waffe", 13, Ui.MUTED)
 	ctrl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(ctrl_hint)
 	b_solo.grab_focus.call_deferred()
+
+
+## Schließt das Spiel sauber: Mitspieler erfahren es sofort, Einstellungen bleiben erhalten.
+func _quit() -> void:
+	_save()
+	if game.active:
+		game.leave_match()
+	if Net.online:
+		# Kurz warten, damit die Abmeldung noch rausgeht
+		await get_tree().create_timer(0.15).timeout
+		Net.leave()
+	get_tree().quit()
 
 
 func _match_options(box: Container) -> void:
@@ -792,6 +803,9 @@ func _options() -> void:
 	box.add_child(upd)
 	var b_back := Ui.button("Zurück", _home)
 	box.add_child(b_back)
+	var cr := Ui.label("Waffenmodelle: vinish.dev (CC BY 4.0, verändert), Mint (CC0) · Umgebung: Poly Haven (CC0) · Alle Quellen: QUELLEN.md auf GitHub", 12, Ui.MUTED)
+	cr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(cr)
 	upd.grab_focus.call_deferred()
 
 
@@ -877,6 +891,7 @@ func _pause() -> void:
 			_lobby()
 		else:
 			_home()))
+	box.add_child(Ui.button("Spiel beenden", _quit))
 	b_cont.grab_focus.call_deferred()
 
 

@@ -39,6 +39,10 @@ func _run() -> void:
 		main.turn = 2.85
 		Net._chat(0, "", "VEX-01 ist der Lobby beigetreten.")
 		Net._chat(1, "NeonGhost", "Willkommen in Chrome Protocol! Gun Game?")
+		# Keine echte Netzwerkadresse in öffentliche Bilder
+		for l: Label in main.invite.find_children("*", "Label", true, false):
+			if l.text.begins_with("LAN-Adresse"):
+				l.text = "LAN-Adresse: 192.168.1.20:%d" % Net.PORT
 		await _snap("lobby.jpg", 0.35)
 		Net.leave()
 

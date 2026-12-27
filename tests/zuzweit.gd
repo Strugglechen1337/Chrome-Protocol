@@ -13,6 +13,7 @@ var count := 0
 var shots := 0
 var last_ammo := -1
 var done := {}
+var seen: Array[int] = []
 
 
 func _ready() -> void:
@@ -67,8 +68,11 @@ func _host() -> void:
 		check.call(count == 40, "Alle 40 Dashes des Mitspielers kommen an (%d)" % count)
 	if once(11.0):
 		c.spawn_at(g.arena.pickups[4].pos + Vector3(0, 0.1, 0), 0.0)
-	if once(13.0):
-		check.call(c.weapon_idx == 5, "Mitspieler führt die aufgesammelte Rail-V8 beim Gastgeber (%d)" % c.weapon_idx)
+	# Reihenfolge statt fester Uhrzeit: Beide Programme starten nicht exakt gleichzeitig
+	if c and t > 11.2 and t < 14.0 and (seen.is_empty() or seen[-1] != c.weapon_idx):
+		seen.append(c.weapon_idx)
+	if once(14.0):
+		check.call(seen == [5, 0, 5, 0], "Waffenwechsel des Mitspielers kommen samt Rail-V8 beim Gastgeber an %s" % [seen])
 	if c and t > 14.0 and t < 16.6:
 		if last_ammo >= 0 and c.ammo[0] < last_ammo:
 			shots += 1

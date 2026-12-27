@@ -122,6 +122,9 @@ static func environment(accent: Color = Color("00d8ff"), accent2: Color = Color(
 
 
 func build(arena_idx: int, mode: String) -> void:
+	# Alle Waffen vorab laden, sonst ruckelt der erste Wechsel
+	for w in Data.WEAPONS:
+		load_model("w_" + str(w.shape)).free()
 	var info: Dictionary = Data.ARENAS[clampi(arena_idx, 0, Data.ARENAS.size() - 1)]
 	var c1: Color = info.accent
 	var c2: Color = info.accent2

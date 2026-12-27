@@ -20,7 +20,13 @@ func _begin(arena: int) -> Array[Fighter]:
 	return main.game.fighters
 
 
+func _has_quit(root: Node) -> bool:
+	return root.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Spiel beenden" and b.is_visible_in_tree())
+
+
 func run() -> void:
+	main._home()
+	check.call(_has_quit(main), "Hauptmenü hat einen Knopf zum Beenden")
 	var g: Node3D = main.game
 	for a in Data.ARENAS.size():
 		await _begin(a)
@@ -68,6 +74,7 @@ func run() -> void:
 	var clock: float = g.time_left
 	var place := f[1].global_position
 	main._pause()
+	check.call(_has_quit(main.popup), "Pausemenü hat einen Knopf zum Beenden")
 	await frames(60)
 	check.call(is_equal_approx(clock, g.time_left) and place == f[1].global_position, "Solo-Pause hält Uhr und Bots an")
 	main._pause()

@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- **Neue Waffenmodelle:** Alle acht Waffen haben detaillierte Modelle mit Visier, Griffstruktur und Leuchtteilen in ihrer Schussfarbe (Urheber in QUELLEN.md).
+- **Spiel beenden:** Der Knopf ist jetzt unter Windows und Android im Hauptmenü und im Pausemenü. Mitspieler werden dabei sauber abgemeldet.
 - **Netzwerkspiel:** Dash und Nachladen gehen bei Mitspielern nicht mehr verloren, Rail-V8 und Hydra-RL sind nach dem Aufsammeln auch für sie nutzbar, halbautomatische Waffen feuern bei allen gleich. Verlässt der Gastgeber das Match, kehren alle in die Lobby zurück; steigt ein Mitspieler aus, übernimmt ein Bot. Alle Geräte brauchen dieselbe Version.
 - **Treffer:** Volltreffer mit Plasma und Rakete machen vollen Schaden, Wände schützen vor Explosionen, ausgeschaltete Runner fangen keine Schüsse mehr ab.
 - **Bedienung:** Die Pause hält das Solospiel wirklich an, im Match-Chat lässt sich jeder Buchstabe tippen, die Zielhilfe zieht nicht mehr durch Wände.

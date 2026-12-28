@@ -112,7 +112,12 @@ func _choose(key: String, i: int) -> void:
 		_note.text = "Dieses Visier ist fest verbaut."
 		Sfx.ui("ui_tick")
 		return
-	if int(it.get("level", 1)) > Profile.level():
+	if key == "paint" and int(it.get("mastery", 0)) > int(Profile.mastery.get(weapon().id, 0)):
+		_note.text = "%s braucht %d Abschüsse mit dieser Waffe. Vorschau." % [it.name, it.mastery]
+		main.gun_view.dress(draft)
+		_stats.queue_redraw()
+		return
+	if int(it.get("level", 1)) > Profile.access_level():
 		# Gesperrtes darf man ansehen, es wird nur nicht übernommen
 		_note.text = "%s gibt es ab Stufe %d. Vorschau." % [it.name, it.level]
 		Sfx.ui("ui_tick")
@@ -130,7 +135,8 @@ func _all() -> void:
 	var l := Profile.look(weapon().id)
 	for w in Data.WEAPONS:
 		var d := Profile.look(w.id).duplicate()
-		d.paint = l.paint
+		if int(Profile.PAINTS[int(l.paint)].get("mastery", 0)) <= int(Profile.mastery.get(w.id, 0)):
+			d.paint = l.paint
 		d.glow = l.glow
 		Profile.loadout[w.id] = d
 	main._store()
@@ -148,13 +154,13 @@ func _show() -> void:
 	_title.add_theme_color_override("font_color", w.color)
 	_kind.text = "%s  ·  %d/%d" % [w.type, pick + 1, Data.WEAPONS.size()]
 	_note.text = str(Profile.MODS[draft.mod].text) if draft.mod > 0 else "Wähle Lack, Licht, Visier und ein Modul."
-	var lvl := Profile.level()
+	var lvl := Profile.access_level()
 	for key: String in _grids:
 		var items: Array = _items(key)
 		for i in items.size():
 			var b: Button = _grids[key][i]
 			var it: Dictionary = items[i]
-			var locked := int(it.get("level", 1)) > lvl or (key == "sight" and not Profile.SIGHT_OF.has(w.id))
+			var locked := int(it.get("level", 1)) > lvl or (key == "sight" and not Profile.SIGHT_OF.has(w.id)) or (key == "paint" and int(it.get("mastery", 0)) > int(Profile.mastery.get(w.id, 0)))
 			var on := (Profile.sight(w.id, draft) if key == "sight" else int(draft[key])) == i
 			var tone := Color("25303f")
 			if key == "paint" and i > 0:
@@ -167,7 +173,7 @@ func _show() -> void:
 				tone = Color(0.06, 0.22, 0.32) if on else Color(0.08, 0.12, 0.19)
 				b.modulate = Color(1, 1, 1, 0.5) if locked else Color.WHITE
 			else:
-				b.text = str(it.level) if locked else ("Werk" if i == 0 else "")
+				b.text = ("%d K" % int(it.mastery) if it.has("mastery") else str(it.level)) if locked else ("Werk" if i == 0 else "")
 				if locked:
 					tone = tone.darkened(0.55)
 			var normal := Ui.box_style(tone, edge, 4, 6, 3 if on else 1)

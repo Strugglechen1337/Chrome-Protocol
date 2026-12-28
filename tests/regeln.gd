@@ -103,6 +103,17 @@ func run() -> void:
 	await _sniper()
 	await _fall()
 	await _aim_and_range()
+	await _new_rules()
+	await _survival_rule()
+	await _infection_rule()
+	await _hill_rule()
+	await _team_rule()
+	await _tie_rule()
+	await _side_rule()
+	await _killcam_rule()
+	await _event_rule()
+	await _watch_rule()
+	await _vote_rule()
 	_profile()
 
 	f = await _begin(0)
@@ -239,10 +250,37 @@ func _aim_and_range() -> void:
 
 
 func _profile() -> void:
+	var old_file: String = Profile.file
+	var old_mastery := Profile.mastery.duplicate(true)
+	var old_challenges := Profile.challenges.duplicate(true)
+	Profile.challenges = {}
+	var challenge_rewards := Profile.progress_challenges(10)
+	check.call(Profile.total(challenge_rewards) == 500 and Profile.total(Profile.progress_challenges(10)) == 0, "Tagesaufgabe belohnt nur einmal")
+	for i in 3:
+		challenge_rewards = Profile.progress_challenges(0)
+	check.call(Profile.total(challenge_rewards) == 1500, "Wochenaufgabe belohnt nach fünf Matches")
+	var old_stats := Profile.stats.duplicate(true)
+	var old_xp := Profile.xp
+	var old_loadout := Profile.loadout.duplicate(true)
+	var old_stickers := Profile.stickers.duplicate(true)
+	Profile.file = "user://statistik_test.cfg"
+	Profile.stats.kills = 37
+	Profile.save_all()
+	Profile.stats.kills = 0
+	Profile.load_all()
+	check.call(Profile.stats.kills == 37, "Spielerstatistik bleibt gespeichert")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.file))
+	Profile.file = old_file
+	Profile.mastery = old_mastery
+	Profile.challenges = old_challenges
+	Profile.stats = old_stats
+	Profile.xp = old_xp
+	Profile.loadout = old_loadout
+	Profile.stickers = old_stickers
 	check.call(Profile.level_of(0) == 1 and Profile.level_of(Profile.need(2)) == 2 and Profile.level_of(Profile.need(12) - 1) == 11, "XP ergeben die richtige Stufe")
 	check.call(Profile.total(Profile.reward(7, 2, true, true)) == 1250 and Profile.reward(0, 0, false, false).is_empty(), "XP-Abrechnung stimmt")
 	var last: int = [Profile.PAINTS, Profile.GLOWS, Profile.MODS, Profile.STICKERS].map(func(l: Array) -> int: return l.map(func(e: Dictionary) -> int: return int(e.level)).max()).max()
-	check.call(Profile.unlocked(0, last).size() == Profile.PAINTS.size() + Profile.GLOWS.size() + Profile.MODS.size() + Profile.STICKERS.size(), "Alles lässt sich freispielen (bis Stufe %d)" % last)
+	check.call(Profile.unlocked(0, last).size() == Profile.PAINTS.size() - 1 + Profile.GLOWS.size() + Profile.MODS.size() + Profile.STICKERS.size(), "Alles lässt sich freispielen (bis Stufe %d)" % last)
 	var bad := Profile.clean_loadout({"rifle": {"paint": 999, "glow": "x", "mod": -4, "sight": 77}, "blade": {"mod": 3}, "quatsch": {}, "smg": 5})
 	check.call(bad.size() == 2 and bad.rifle.paint == Profile.PAINTS.size() - 1 and bad.rifle.glow == 0 and bad.rifle.mod == 0 and bad.rifle.sight == Profile.SIGHTS.size() - 1 and bad.blade.mod == 0, "Fremde Waffenangaben werden bereinigt")
 	var many := []
@@ -254,3 +292,218 @@ func _profile() -> void:
 		for i in Profile.MODS.size():
 			var t := Profile.tuned(w, {"mod": i})
 			check.call(int(t.mag) >= 1 and float(t.damage) > 0.0 and absf(float(t.damage) / float(w.damage) - 1.0) <= 0.35, "%s mit %s bleibt ausgewogen" % [w.name, Profile.MODS[i].name])
+
+
+func _new_rules() -> void:
+	var f := await _begin(0)
+	var g: Node3D = main.game
+	g.mode = "oneshot"
+	g._damage_fighter(f[1], f[0], 1.0, str(Data.WEAPONS[0].name))
+	check.call(not f[1].alive, "One Shot eliminiert bei einem Treffer")
+	f = await _begin(0)
+	g.mode = "gungame"
+	f[0].set_gungame_tier(Data.index("blade"))
+	g._damage_fighter(f[1], f[0], 999.0, str(Data.WEAPONS[Data.index("rocket")].name))
+	check.call(not g._over and f[0].gg_tier == Data.index("blade"), "Verzögerte Rakete gewinnt Gun Game nicht")
+
+
+func _tie_rule() -> void:
+	var f := await _begin(0)
+	var g: Node3D = main.game
+	var result := [{}]
+	g.ended.connect(func(res: Dictionary) -> void: result[0] = res, CONNECT_ONE_SHOT)
+	g._finish_match()
+	await frames(3)
+	check.call(int(result[0].get("winner_fid", -2)) == -1, "Gleichstand hat keinen Sieger")
+
+
+func _team_rule() -> void:
+	var f := await _begin(0)
+	var g: Node3D = main.game
+	g.mode = "team"
+	for i in 3:
+		f[i].rule = "team"
+		f[i].team = i % 2
+	g._damage_fighter(f[2], f[0], 999.0, "Test")
+	check.call(f[2].alive, "Teamkameraden erhalten keinen Schaden")
+	g._damage_fighter(f[1], f[0], 999.0, "Test")
+	check.call(not f[1].alive and g.team_score(0) == 1, "Abschüsse zählen für das Team")
+	var result := [{}]
+	g.ended.connect(func(res: Dictionary) -> void: result[0] = res, CONNECT_ONE_SHOT)
+	g._finish_match()
+	await frames(3)
+	check.call(int(result[0].get("winner_team", -1)) == 0, "Führendes Team gewinnt nach Zeitablauf")
+
+
+func _hill_rule() -> void:
+	var f := await _begin(0)
+	var g: Node3D = main.game
+	g.mode = "hill"
+	g.hill_pos = Vector3(0, 0, 0)
+	g.hill_time = 30.0
+	f[0].global_position = Vector3(0, 0, 0)
+	f[1].global_position = Vector3(15, 0, 0)
+	f[2].global_position = Vector3(20, 0, 0)
+	g._step_hill(1.0)
+	check.call(is_equal_approx(f[0].hill_score, 1.0), "Kontrollzone zählt Zeit für einzelnen Runner")
+	f[1].global_position = Vector3(1, 0, 0)
+	g._step_hill(1.0)
+	check.call(is_equal_approx(f[0].hill_score, 1.0) and is_zero_approx(f[1].hill_score), "Umkämpfte Zone vergibt keine Punkte")
+	f[1].global_position = Vector3(15, 0, 0)
+	f[0].hill_score = 59.5
+	g._step_hill(1.0)
+	check.call(g._over, "60 Sekunden in der Zone beenden das Match")
+	await frames(3)
+
+
+func _infection_rule() -> void:
+	Net.settings.merge({"mode": "infection", "arena": 0, "bots": 2, "diff": 1, "minutes": 5, "kill_limit": 25}, true)
+	Net.start_match()
+	await frames(3)
+	var g: Node3D = main.game
+	var f: Array[Fighter] = g.fighters
+	for player in f:
+		player.is_bot = false
+	var sick := f.filter(func(p: Fighter) -> bool: return p.infected)
+	check.call(sick.size() == 1 and sick[0].weapon_idx == Data.index("blade"), "Infektion startet mit genau einem Klingen-Runner")
+	f.sort_custom(func(a: Fighter, b: Fighter) -> bool: return a.infected and not b.infected)
+	g._damage_fighter(f[1], f[0], 999.0, "Test")
+	check.call(f[1].infected and f[1].weapon_idx == Data.index("blade"), "Besiegter Runner wird infiziert")
+	g._damage_fighter(f[2], f[0], 999.0, "Test")
+	check.call(g._over and f[2].infected, "Alle Infizierten gewinnen das Match")
+	await frames(3)
+
+
+func _survival_rule() -> void:
+	Net.settings.merge({"mode": "survival", "arena": 0, "bots": 0, "diff": 1, "minutes": 5, "kill_limit": 25}, true)
+	Net.start_match()
+	await frames(3)
+	var g: Node3D = main.game
+	var humans: Array = g.fighters.filter(func(f: Fighter) -> bool: return not f.is_bot)
+	var bots: Array = g.fighters.filter(func(f: Fighter) -> bool: return f.is_bot)
+	check.call(humans.size() == 1 and bots.size() == 3, "Survival startet mit mindestens drei Gegnern")
+	for b: Fighter in bots:
+		b.take_damage(9999.0)
+	g._step_survival(2.1)
+	check.call(g.survival_wave == 2 and bots.all(func(b: Fighter) -> bool: return b.alive and b.hp > Fighter.MAX_HP), "Neue Welle belebt stärkere Gegner")
+	for b: Fighter in bots:
+		b.take_damage(9999.0)
+	g.survival_wave = 4
+	g._step_survival(2.1)
+	check.call(bots.filter(func(b: Fighter) -> bool: return b.boss).size() == 1, "Jede fünfte Welle bringt genau einen Boss")
+	check.call(humans[0].friend(humans[0]) and not humans[0].friend(bots[0]), "Runner und Gegner stehen auf verschiedenen Seiten")
+	humans[0].take_damage(9999.0)
+	g._step_survival(0.1)
+	check.call(g._over, "Survival endet, wenn alle Runner ausgeschaltet sind")
+	await frames(3)
+
+
+func _vote_rule() -> void:
+	Net.in_match = false
+	Net.begin_voting()
+	Net.vote_for_map(6)
+	check.call(Net.winning_vote() == 6, "Arena-Abstimmung merkt die Wahl")
+	Net.settings.mode = "dm"
+	Net.start_match()
+	await frames(3)
+	check.call(main.game.arena_idx == 6, "Gewählte Arena startet in der nächsten Runde")
+
+
+## Wer mit wem spielt
+func _side_rule() -> void:
+	var team := func(roster: Array) -> Array:
+		return [0, 1].map(func(t: int) -> int: return roster.filter(func(e: Dictionary) -> bool: return int(e.get("team", 0)) == t).size())
+	for together: bool in [true, false]:
+		for people in range(1, 9):
+			for bots in range(2 - mini(people, 2), 9 - people):
+				var roster: Array[Dictionary] = []
+				for i in people + bots:
+					roster.append({"peer": i + 1 if i < people else 0})
+				Net._sides(roster, "team", people, together)
+				var n: Array = team.call(roster)
+				if n[0] < 1 or n[1] < 1:
+					check.call(false, "Beide Teams sind besetzt (%d Leute, %d Bots)" % [people, bots])
+				if together and bots >= people and roster.slice(0, people).any(func(e: Dictionary) -> bool: return int(e.team) != 0):
+					check.call(false, "Freunde bleiben zusammen (%d Leute, %d Bots)" % [people, bots])
+	check.call(range(200).all(func(_i: int) -> bool: return not Data.SKINS[Data.bot_skin()].has("prestige")), "Bots tragen keine Prestige-Skins")
+	var picks := {}
+	for i in 60:
+		var roster: Array[Dictionary] = [{"peer": 1}, {"peer": 0}, {"peer": 0}]
+		Net._sides(roster, "infection", 1, true)
+		for k in 3:
+			if roster[k].has("infected"):
+				picks[k] = true
+	check.call(picks.size() == 3, "Der erste Infizierte wird ausgelost")
+
+
+## Kill-Kamera: zeichnet auf, spielt ab und gibt die Kamera zurück
+func _killcam_rule() -> void:
+	var f := await _begin(0)
+	var g: Node3D = main.game
+	f[0].is_local = true
+	g.local_fighter = f[0]
+	f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+	f[1].spawn_at(Vector3(-22, 0.05, 12), PI)
+	await frames(90)
+	g._damage_fighter(f[0], f[1], 999.0, "Test")
+	check.call(not g.killcam.active, "Kill-Kamera wartet kurz")
+	await frames(50)
+	check.call(g.killcam.active and get_viewport().get_camera_3d() == g.killcam._cam and g.killcam._ghosts.size() >= 1, "Kill-Kamera zeigt den Gegner")
+	await frames(140)
+	check.call(f[0].alive and not g.killcam.active and get_viewport().get_camera_3d() == f[0].cam and g.killcam._ghosts.is_empty(), "Nach dem Wiedereinstieg ist die eigene Sicht zurück")
+	check.call(not f[1].replayed, "Gegner bewegt sich nach der Wiederholung normal")
+
+
+func _event_rule() -> void:
+	var f := await _begin(0)
+	var g: Node3D = main.game
+	var lamp: Light3D = g.arena.find_children("*", "Light3D", true, false)[0]
+	var full := lamp.light_energy
+	g.start_event("dark")
+	await frames(120)
+	check.call(lamp.light_energy < full * 0.5, "Stromausfall macht dunkel")
+	g.event_t = 0.02
+	await frames(4)
+	check.call(is_equal_approx(lamp.light_energy, full) and g.event == "", "Danach ist das Licht wie vorher")
+	var high := func() -> float:
+		f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+		await frames(10)
+		var top := 0.0
+		for i in 80:
+			f[0].step_movement(1.0 / 60.0, Vector2.ZERO, i == 0, false, g.arena)
+			top = maxf(top, f[0].global_position.y)
+		return top
+	f[0].is_bot = false
+	g.set_physics_process(false)
+	var normal: float = await high.call()
+	g._on_event("gravity")
+	var light: float = await high.call()
+	g._end_event()
+	g.set_physics_process(true)
+	check.call(light > normal * 1.4 and light < 5.0, "Wenig Schwerkraft: Sprung %.1f statt %.1f m" % [light, normal])
+	for p in g.arena.pickups:
+		p.active = false
+	g.start_event("supply")
+	check.call(g.arena.pickups.all(func(p: Dictionary) -> bool: return p.active), "Nachschub füllt alle Pickups")
+
+
+## Zuschauer sind nicht im Match, sehen aber jemandem zu
+func _watch_rule() -> void:
+	Net.settings.merge({"mode": "dm", "arena": 0, "bots": 3, "diff": 1, "minutes": 5, "kill_limit": 25}, true)
+	Net.start_match()
+	await frames(3)
+	var g: Node3D = main.game
+	var cfg: Dictionary = Net.last_cfg.duplicate(true)
+	cfg.roster = cfg.roster.filter(func(e: Dictionary) -> bool: return int(e.peer) == 0)
+	g.start(cfg)
+	await frames(20)
+	check.call(g.me() == null and g.watched() != null and get_viewport().get_camera_3d() == g.watch, "Zuschauer folgt einem Runner")
+	var first: Fighter = g.watched()
+	g.watch.input({"fire": false, "jump": false, "weapon_step": 1})
+	check.call(g.watched() != first and g.watched() != null, "Zuschauer schaltet weiter")
+	await frames(60)
+	var got := [false]
+	g.ended.connect(func(_r: Dictionary) -> void: got[0] = true, CONNECT_ONE_SHOT)
+	g._finish_match()
+	await frames(3)
+	check.call(got[0] and not g.active, "Matchende klappt auch als Zuschauer")

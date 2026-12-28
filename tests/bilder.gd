@@ -295,3 +295,131 @@ func film() -> void:
 		print("STICKER Szene %d bis Bild %d, Treffer %d" % [c[0], Engine.get_process_frames(), me.kills])
 		for a in ["ads", "fire", side]:
 			Input.action_release(a)
+
+
+## Neue Arena, Spielmodi, Kill-Kamera, Statistik und Endseite
+func modi() -> void:
+	Net.me.name = "NeonGhost"
+	Profile.stats = {"matches": 42, "wins": 17, "kills": 512, "deaths": 390, "heads": 88, "shots": 6200, "hit_shots": 1810, "best_wave": 7}
+	Profile.mastery = {"rifle": 140}
+	Profile.xp = Profile.need(21)
+	main._statistics()
+	await get_tree().create_timer(0.6).timeout
+	await snap("statistik")
+	for i in [6, 7]:
+		Net.me.skin = i
+		main._home()
+		main.turn = 2.75
+		await get_tree().create_timer(0.3).timeout
+		await snap("skin_%d" % i)
+	Net.me.skin = 0
+	Net.settings.mode = "team"
+	main._solo()
+	await get_tree().create_timer(0.3).timeout
+	await snap("solo")
+	Profile.xp = 900
+	for m: String in ["hill", "team", "infection", "survival"]:
+		Net.settings.merge({"mode": m, "arena": 0 if m != "survival" else 6, "bots": 5, "diff": 1, "minutes": 5, "kill_limit": 25}, true)
+		Net.start_match()
+		await frames(3)
+		var g: Node3D = main.game
+		for f: Fighter in g.fighters:
+			f.is_bot = false
+		if m == "survival":
+			g.survival_wave = 5
+			g._send_wave()
+		await frames(30)
+		var me: Fighter = g.me()
+		if m == "hill":
+			var at: Vector3 = g.hill_pos
+			me.spawn_at(at + Vector3(0, 0.2, 13), 0.0)
+			g.fighters[1].spawn_at(at + Vector3(1, 0.2, 1), 0.3)
+		else:
+			me.spawn_at(Vector3(-22, 0.05, 22) if g.arena_idx == 0 else g.arena.spawns[0].pos, 0.0 if g.arena_idx == 0 else g.arena.spawns[0].yaw)
+			var ahead := -me.global_basis.z
+			for i in range(1, g.fighters.size()):
+				g.fighters[i].spawn_at(me.global_position + ahead * (5.0 + i) + me.global_basis.x * (i - 3) * 1.3 + Vector3(0, 0.1, 0), me.yaw + PI + 0.4)
+		await frames(40)
+		await snap("modus_" + m)
+		if m == "team":
+			for f: Fighter in g.fighters:
+				if f.team != me.team:
+					g._damage_fighter(me, f, 999.0, "Test")
+					break
+			await frames(70)
+			await snap("killcam_1")
+			await frames(45)
+			await snap("killcam_2")
+			await frames(90)
+			g.start_event("dark")
+			await frames(110)
+			await snap("stromausfall")
+			for i in 4:
+				me.kills += 1
+				me.weapon_kills["shotgun"] = me.kills
+			g._finish_match(me)
+			await get_tree().create_timer(0.5).timeout
+			await snap("entscheidung")
+			await get_tree().create_timer(3.4).timeout
+			await snap("ende")
+		if m == "survival":
+			g._damage_fighter(me, g.fighters[1], 999.0, "Test")
+			g.fighters[2].team = 0
+			await get_tree().create_timer(3.5).timeout
+			await snap("zuschauen")
+	Net.settings.mode = "dm"
+	Net.settings.arena = 6
+	Net.start_match()
+	await frames(5)
+	for f: Fighter in main.game.fighters:
+		f.is_bot = false
+	for i in [0, 2, 4, 6]:
+		var s: Dictionary = main.game.arena.spawns[i]
+		main.game.me().spawn_at(s.pos, s.yaw)
+		await frames(30)
+		await snap("fabrik_%d" % i)
+
+
+## Nur die Fabrik: vier Startplätze und ein Überblick
+func fabrik() -> void:
+	Net.settings.mode = "team"
+	main._solo()
+	await get_tree().create_timer(0.3).timeout
+	await snap("solo")
+	Net.settings.merge({"mode": "dm", "arena": 6, "bots": 3}, true)
+	Net.start_match()
+	await frames(5)
+	for f: Fighter in main.game.fighters:
+		f.is_bot = false
+	var views := [[Vector3(-29, 0.1, -2.5), Vector3(0, 2, 0)], [Vector3(4, 4.3, 19), Vector3(-6, 1, 0)], [Vector3(16, 0.1, 13.4), Vector3(-2, 3, 0)], [Vector3(-12, 4.3, -14), Vector3(0, 3, 4)], [Vector3(8, 0.1, -13), Vector3(22, 2.5, 0)]]
+	for i in views.size():
+		var way: Vector3 = views[i][1] - views[i][0]
+		main.game.me().spawn_at(views[i][0], atan2(-way.x, -way.z))
+		await frames(35)
+		await snap("fabrik_%d" % i)
+
+
+## Lobby und Abstimmung nach einer Netzwerkrunde
+func runde() -> void:
+	Net.me.name = "NeonGhost"
+	Net.host()
+	Net.players[2] = Net._clean({"name": "VEX-01", "skin": 2, "sys": "handy", "watch": true})
+	Net.settings.mode = "team"
+	main._lobby()
+	for l: Label in main.invite.find_children("*", "Label", true, false):
+		if l.text.begins_with("LAN-Adresse"):
+			l.text = "LAN-Adresse: 192.168.1.20:%d" % Net.PORT
+	await get_tree().create_timer(0.5).timeout
+	await snap("lobby")
+	Net.settings.merge({"mode": "hill", "arena": 0, "bots": 7}, true)
+	Net.start_match()
+	await frames(5)
+	for f: Fighter in main.game.fighters:
+		f.kills = randi() % 12
+		f.hill_score = randf() * 40.0
+	main.game._finish_match()
+	await get_tree().create_timer(1.0).timeout
+	Net.vote_for_map(Net.vote_arenas[1])
+	await get_tree().create_timer(0.8).timeout
+	await snap("abstimmung")
+	Net.leave()

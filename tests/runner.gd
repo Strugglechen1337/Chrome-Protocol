@@ -26,10 +26,18 @@ func _start() -> void:
 	if kind == "unit":
 		_finish()
 		return
-	if kind in ["host", "client"]:
-		var pair: Node = load("res://tests/zuzweit.gd").new()
+	if kind.begins_with("wechsel_"):
+		var trio: Node = load("res://tests/net_host.gd").new()
+		trio.main = main
+		trio.kind = kind.trim_prefix("wechsel_")
+		trio.check = _assert
+		trio.finish = _finish
+		add_child(trio)
+		return
+	if kind in ["host", "client", "host_modes", "client_modes"]:
+		var pair: Node = load("res://tests/net_modes.gd" if kind.ends_with("_modes") else "res://tests/zuzweit.gd").new()
 		pair.main = main
-		pair.kind = kind
+		pair.kind = kind.trim_suffix("_modes")
 		pair.check = _assert
 		pair.finish = _finish
 		add_child(pair)
@@ -106,7 +114,7 @@ func _run_unit() -> void:
 
 	# Weapons & Arenas data
 	_assert(Data.WEAPONS.size() == 9, "9 cyberpunk weapons for Gun Game ladder")
-	_assert(Data.ARENAS.size() == 6, "6 cyberpunk arenas defined")
+	_assert(Data.ARENAS.size() == 7, "7 cyberpunk arenas defined")
 
 
 func _start_dm() -> void:
@@ -169,7 +177,7 @@ func _physics_process(dt: float) -> void:
 				var b: Fighter = main.game.fighters[1]
 				var prev_tier := a.gg_tier
 				b.spawn_at(Vector3(0, 0.5, 0), 0.0)
-				main.game._damage_fighter(b, a, 500.0, "Chrome-9")
+				main.game._damage_fighter(b, a, 500.0, str(Data.WEAPONS[prev_tier].name))
 				_assert(a.gg_tier == prev_tier + 1 or not main.game.active, "Gun Game kill increments weapon tier")
 			_finish()
 

@@ -196,7 +196,7 @@ static func environment(accent: Color = Color("00d8ff"), accent2: Color = Color(
 			env.background_color = Color.BLACK
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			env.ambient_light_color = Color("7d93b0")
-			env.ambient_light_energy = 0.95
+			env.ambient_light_energy = float(info.get("ambient", 0.95))
 			# Nur für Spiegelungen: helle Decke, dunkler Boden
 			var hall := ProceduralSkyMaterial.new()
 			hall.sky_top_color = Color("5a6a7c")
@@ -243,6 +243,7 @@ func build(arena_idx: int, mode: String) -> void:
 	match str(info.id):
 		"data_core": _build_data_core(c1, c2, mode)
 		"hafen": Maps.hafen(self, c1, c2, mode)
+		"fabrik": Maps.fabrik(self, c1, c2, mode)
 		"metro": Maps.metro(self, c1, c2, mode)
 		"markt": Maps.markt(self, c1, c2, mode)
 		"dach": Maps.dach(self, c1, c2, mode)
@@ -893,7 +894,7 @@ func _build_neon_sector(c1: Color, c2: Color, mode: String) -> void:
 	_add_pickup(Vector3(0, 0, 13.2), "health")
 	_add_pickup(Vector3(-15, 0, 0), "shield")
 	_add_pickup(Vector3(15, 0, 0), "shield")
-	if mode == "dm":
+	if Data.free_arms(mode):
 		_add_pickup(Vector3(0, 4.0, -18.5), "railgun")
 		_add_pickup(Vector3(0, 4.0, 18.5), "rocket")
 	else:
@@ -1026,7 +1027,7 @@ func _build_data_core(c1: Color, c2: Color, mode: String) -> void:
 	_add_pickup(Vector3(16.5, 0, 16.5), "health")
 	_add_pickup(Vector3(16.5, 0, -16.5), "shield")
 	_add_pickup(Vector3(-16.5, 0, 16.5), "shield")
-	if mode == "dm":
+	if Data.free_arms(mode):
 		_add_pickup(Vector3(-19, 4.2, 0), "railgun")
 		_add_pickup(Vector3(19, 4.2, 0), "rocket")
 	else:
@@ -1112,3 +1113,26 @@ func _process(dt: float) -> void:
 			if p.active:
 				p.mesh.rotation.y = t * 1.9 + float(p.id)
 				p.mesh.position.y = 1.05 + sin(t * 2.6 + float(p.id)) * 0.10
+
+
+# --- Stromausfall ----------------------------------------------------------------
+
+var _power := {}  # Licht -> Helligkeit im Normalbetrieb
+var _env: Environment
+var _env_base := Vector2.ONE
+
+
+## 0 = alles an, 1 = nur noch Leuchtschrift und Restlicht
+func set_dark(k: float) -> void:
+	if _power.is_empty():
+		for l: Light3D in find_children("*", "Light3D", true, false):
+			_power[l] = l.light_energy
+		for w: WorldEnvironment in find_children("*", "WorldEnvironment", true, false):
+			_env = w.environment
+			_env_base = Vector2(_env.ambient_light_energy, _env.background_energy_multiplier)
+	for l: Light3D in _power:
+		if is_instance_valid(l):
+			l.light_energy = _power[l] * lerpf(1.0, 0.07, k)
+	if _env:
+		_env.ambient_light_energy = _env_base.x * lerpf(1.0, 0.34, k)
+		_env.background_energy_multiplier = _env_base.y * lerpf(1.0, 0.4, k)

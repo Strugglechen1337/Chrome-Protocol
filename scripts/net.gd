@@ -8,17 +8,23 @@ signal found(host: Dictionary)
 signal begin(cfg: Dictionary)
 signal chatted(who: String, text: String, id: int)
 signal late_player_joined(entry: Dictionary)
+signal votes_changed
+signal host_moved(ready_now: bool)  # Der Gastgeber ist weg, ein Mitspieler führt die Lobby weiter
 
 const PORT := 47820
 const FIND_PORT := 47821
 const MAX_PLAYERS := 8
-const MAGIC := "CHROMEPROT3"
+const MAGIC := "CHROMEPROT4"
+const VOTE_TIME := 20.0
 
+var map_votes := {}
+var vote_arenas: Array = []  # drei Arenen zur Wahl
+var vote_left := -1.0  # Sekunden bis zur nächsten Runde, negativ = keine Abstimmung
 var players := {}  # peer_id -> {name, skin, ready, sys}
-var me := {"name": "Runner", "skin": 0, "ready": false, "sys": "pc", "guns": {}, "stickers": []}
+var me := {"name": "Runner", "skin": 0, "ready": false, "sys": "pc", "guns": {}, "stickers": [], "effect": 0, "watch": false}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}
-var settings := {"mode": "dm", "arena": -1, "bots": 3, "diff": 1, "minutes": 5, "kill_limit": 15}
+var settings := {"mode": "dm", "arena": -1, "bots": 3, "diff": 1, "minutes": 5, "kill_limit": 15, "events": true, "friends": true}
 var _last_arena := -1
 var online := false
 var in_match := false
@@ -35,6 +41,8 @@ var _join_t := 0.0
 var internet: Online
 var _key := 0
 var _wrong := {}
+var _count := 1  # Reihenfolge des Beitritts
+var _line_id := 0
 var _patient := 1
 var _probe_t := 0.0
 
@@ -47,9 +55,10 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_knock)
 	multiplayer.peer_disconnected.connect(_gone)
 	multiplayer.connected_to_server.connect(func() -> void:
+		_line_id = multiplayer.get_unique_id()
 		_hello.rpc_id(1, me.merged({"key": _key}), MAGIC))
 	multiplayer.connection_failed.connect(_join_next)
-	multiplayer.server_disconnected.connect(func() -> void: leave("Der Gastgeber hat das Spiel beendet."))
+	multiplayer.server_disconnected.connect(_host_lost)
 
 
 func is_host() -> bool:
@@ -138,11 +147,57 @@ func patience(loading: bool, id := 0) -> void:
 				line.set_timeout(32, 6000, 20000)
 
 
+## Der Gastgeber ist weg. Im WLAN macht der dienstälteste Mitspieler die Lobby mit denselben Regeln wieder auf.
+func _host_lost() -> void:
+	var rest := heirs()
+	# Die Verbindung kennt ihre Nummer jetzt schon nicht mehr
+	if rest.size() < 2 or not _line_id in rest:
+		leave("Der Gastgeber hat das Spiel beendet.")
+		return
+	var next: int = rest[0]
+	var mine := next == _line_id
+	var where := str(players[next].ip)
+	var rules := settings.duplicate()
+	_drop_line()
+	host_moved.emit(false)
+	await get_tree().process_frame
+	settings = rules
+	if mine:
+		var err := host()
+		if not err.is_empty():
+			left.emit(err)
+			return
+		note("Der Gastgeber ist weg. Du führst die Lobby jetzt weiter.")
+	else:
+		await get_tree().create_timer(1.2).timeout
+		if online:
+			return
+		if not join(where).is_empty():
+			left.emit("Der Gastgeber hat das Spiel beendet.")
+			return
+		_others = [where, where, where, where]
+		note("Der Gastgeber ist weg. Verbinde mit dem neuen Gastgeber ...")
+	host_moved.emit(true)
+
+
+## Wer die Lobby weiterführen könnte: alle im selben Netz, in fester Reihenfolge
+func heirs() -> Array:
+	var out := players.keys().filter(func(id: int) -> bool: return id != 1 and not str(players[id].get("ip", "")).is_empty())
+	out.sort_custom(func(a: int, b: int) -> bool: return int(players[a].get("nr", 0)) < int(players[b].get("nr", 0)))
+	return out
+
+
 func leave(reason := "") -> void:
 	if not online:
 		return
+	_drop_line()
+	left.emit(reason)
+
+
+func _drop_line() -> void:
 	online = false
 	in_match = false
+	vote_left = -1.0
 	players = {}
 	pings.clear()
 	ping_ms = 0
@@ -153,7 +208,6 @@ func leave(reason := "") -> void:
 	if multiplayer.multiplayer_peer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-	left.emit(reason)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -170,16 +224,25 @@ func _hello(info: Dictionary, magic: String) -> void:
 		_kick_later(id, 1.0)
 		return
 	players[id] = _clean(info)
+	_count += 1
+	players[id].nr = _count
+	var line: ENetPacketPeer = multiplayer.multiplayer_peer.get_peer(id)
+	var from := line.get_remote_address() if line else ""
+	players[id].ip = from.trim_prefix("::ffff:") if Online.private(from) else ""
 	_push()
 	if in_match and not last_cfg.is_empty():
-		var new_fid: int = last_cfg.roster.size()
-		var entry := _entry(new_fid, id, players[id])
-		last_cfg.roster.append(entry)
-		_chat.rpc(0, "", "%s steigt direkt ins Match ein!" % players[id].name)
+		var watching: bool = players[id].watch
+		_chat.rpc(0, "", ("%s schaut zu." if watching else "%s steigt direkt ins Match ein!") % players[id].name)
+		var entry := {}
+		if not watching:
+			entry = _entry(last_cfg.roster.size(), id, players[id])
+			_late_side(entry)
+			last_cfg.roster.append(entry)
 		var drop_cfg: Dictionary = last_cfg.duplicate(true)
 		drop_cfg["late"] = true
 		_begin.rpc_id(id, drop_cfg)
-		late_player_joined.emit(entry)
+		if not watching:
+			late_player_joined.emit(entry)
 	else:
 		_chat.rpc(0, "", "%s ist der Lobby beigetreten." % players[id].name)
 
@@ -217,7 +280,7 @@ func _deny(reason: String) -> void:
 func _update_me(info: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if multiplayer.is_server() and players.has(id):
-		players[id] = _clean(info)
+		players[id] = _clean(info).merged({"ip": players[id].get("ip", ""), "nr": players[id].get("nr", 0)})
 		_push()
 
 
@@ -238,14 +301,16 @@ func _clean(info: Dictionary) -> Dictionary:
 		"name": str(info.get("name", "Runner")).strip_escapes().strip_edges().substr(0, 16),
 		"skin": clampi(int(info.get("skin", 0)), 0, Data.SKINS.size() - 1),
 		"ready": bool(info.get("ready", false)),
+		"watch": bool(info.get("watch", false)),
 		"sys": "handy" if str(info.get("sys", "pc")) == "handy" else "pc",
 		"guns": Profile.clean_loadout(info.get("guns", {})),
 		"stickers": Profile.clean_stickers(info.get("stickers", [])),
+		"effect": clampi(int(info.get("effect", 0)), 0, Profile.EFFECTS.size() - 1),
 	}
 
 
 func _entry(fid: int, peer: int, p: Dictionary) -> Dictionary:
-	return {"fid": fid, "peer": peer, "skin": p.skin, "name": p.name, "guns": p.guns, "stickers": p.stickers}
+	return {"fid": fid, "peer": peer, "skin": p.skin, "name": p.name, "guns": p.guns, "stickers": p.stickers, "effect": p.get("effect", 0)}
 
 
 func changed_me() -> void:
@@ -324,7 +389,83 @@ func note(text: String) -> void:
 	_chat(0, "", text)
 
 
+## Drei Arenen stehen zur Wahl, nach Ablauf der Zeit geht es von selbst weiter
+func begin_voting() -> void:
+	if not is_host():
+		return
+	map_votes.clear()
+	vote_arenas = range(Data.ARENAS.size()).filter(func(i: int) -> bool: return i != _last_arena)
+	vote_arenas.shuffle()
+	vote_arenas = vote_arenas.slice(0, 3)
+	vote_left = VOTE_TIME if online else -1.0
+	_share_votes()
+
+
+func stop_voting() -> void:
+	if is_host() and vote_left >= 0.0:
+		vote_left = -1.0
+		_share_votes()
+
+
+func _share_votes() -> void:
+	if online:
+		_vote_state.rpc(map_votes, vote_arenas, vote_left)
+	votes_changed.emit()
+
+
+func votes_for(arena: int) -> int:
+	return map_votes.values().count(arena)
+
+
+func vote_for_map(index: int) -> void:
+	if index < 0 or index >= Data.ARENAS.size() or in_match:
+		return
+	if is_host():
+		_accept_vote(my_id(), index)
+	else:
+		_vote.rpc_id(1, index)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _vote(index: int) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if is_host() and players.has(sender) and not in_match and index >= 0 and index < Data.ARENAS.size():
+		_accept_vote(sender, index)
+
+
+func _accept_vote(sender: int, index: int) -> void:
+	map_votes[sender] = index
+	_share_votes()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _vote_state(votes: Dictionary, choices: Array, left_s: float) -> void:
+	map_votes = votes
+	vote_arenas = choices
+	vote_left = left_s
+	votes_changed.emit()
+
+
+func winning_vote() -> int:
+	var counts := {}
+	for voter in map_votes:
+		if online and not players.has(voter):
+			continue
+		var choice := int(map_votes[voter])
+		counts[choice] = int(counts.get(choice, 0)) + 1
+	var best := -1
+	var top := 0
+	for choice in counts:
+		if int(counts[choice]) > top or (int(counts[choice]) == top and int(choice) < best):
+			best = int(choice)
+			top = int(counts[choice])
+	return best
+
+
 func start_match() -> void:
+	if str(settings.mode) == "survival" and online and players.values().filter(func(p: Dictionary) -> bool: return not p.watch).size() >= MAX_PLAYERS:
+		note("Survival braucht einen freien Platz für Gegner.")
+		return
 	for id in players:
 		players[id].ready = false
 	var roster: Array[Dictionary] = []
@@ -332,26 +473,39 @@ func start_match() -> void:
 	names.shuffle()
 	var list := players if online else {1: _clean(me)}
 	for id in list:
-		roster.append(_entry(roster.size(), id, list[id]))
-	var bots: int = clampi(int(settings.bots), 0, MAX_PLAYERS - roster.size())
-	if roster.size() + bots < 2:
-		bots = 1
+		if not (online and list[id].watch):
+			roster.append(_entry(roster.size(), id, list[id]))
+	var people := roster.size()
+	var mode := str(settings.mode)
+	var together := bool(settings.get("friends", true))
+	var bots := int(settings.bots)
+	if mode == "survival":
+		bots = maxi(3, bots)
+	elif mode == "team" and together:
+		bots = maxi(people, bots)  # Das Team der KI soll nicht in Unterzahl sein
+	bots = clampi(maxi(bots, 2 - people), 0, MAX_PLAYERS - people)
 	for i in bots:
 		roster.append({
 			"fid": roster.size(),
 			"peer": 0,
-			"skin": randi() % Data.SKINS.size(),
+			"skin": Data.bot_skin(),
 			"name": names[i % names.size()],
 			"guns": Profile.bot_look(),
 		})
+	_sides(roster, mode, people, together)
 	in_match = true
-	var where: int = int(settings.arena)
+	vote_left = -1.0
+	var where: int = winning_vote()
+	if where < 0:
+		where = int(settings.arena)
+	map_votes.clear()
 	if where < 0:
 		where = (_last_arena + 1) % Data.ARENAS.size() if _last_arena >= 0 else randi() % Data.ARENAS.size()
 	_last_arena = where
 	last_cfg = {
 		"arena": where,
-		"mode": str(settings.mode),
+		"mode": mode,
+		"events": bool(settings.get("events", true)),
 		"diff": clampi(int(settings.diff), 0, 2),
 		"minutes": clampi(int(settings.get("minutes", 5)), 1, 15),
 		"kill_limit": clampi(int(settings.get("kill_limit", 15)), 5, 50),
@@ -359,6 +513,36 @@ func start_match() -> void:
 		"roster": roster,
 	}
 	_begin.rpc(last_cfg)
+
+
+## Teams einteilen und den ersten Infizierten auslosen
+func _sides(roster: Array[Dictionary], mode: String, people: int, together: bool) -> void:
+	match mode:
+		"survival":
+			for e in roster:
+				e.team = 1 if int(e.peer) == 0 else 0
+		"team":
+			var count := [0, 0]
+			for i in roster.size():
+				var side := 0
+				if i >= people or not together:
+					side = 0 if count[0] <= count[1] else 1
+				roster[i].team = side
+				count[side] += 1
+			if count[1] == 0:
+				roster[-1].team = 1
+		"infection":
+			roster.pick_random().infected = true
+
+
+## Wer später kommt, geht ins kleinere Team, bei der Infektion zu den Infizierten
+func _late_side(entry: Dictionary) -> void:
+	match str(last_cfg.get("mode", "")):
+		"team":
+			var second: int = last_cfg.roster.filter(func(e: Dictionary) -> bool: return int(e.get("team", 0)) == 1).size()
+			entry.team = 1 if second * 2 < last_cfg.roster.size() else 0
+		"infection":
+			entry.infected = true
 
 
 ## Solo-Schießstand direkt aus der Waffenschmiede oder den Einstellungen (alle 9 Waffen, 4 friedliche Ziel-Bots).
@@ -370,7 +554,7 @@ func start_range(start_weapon := 3, arena_i := 0) -> void:
 		roster.append({
 			"fid": i + 1,
 			"peer": 0,
-			"skin": (me.skin + i + 1) % Data.SKINS.size(),
+			"skin": Data.bot_skin(),
 			"name": "ZIEL-%02d" % (i + 1),
 			"guns": {},
 			"dummy": true,
@@ -391,6 +575,7 @@ func start_range(start_weapon := 3, arena_i := 0) -> void:
 @rpc("authority", "call_local", "reliable")
 func _begin(cfg: Dictionary) -> void:
 	in_match = true
+	vote_left = -1.0
 	me.ready = false
 	begin.emit(cfg)
 
@@ -428,6 +613,13 @@ func _report_ping(ms: int) -> void:
 
 
 func _process(dt: float) -> void:
+	if vote_left >= 0.0:
+		vote_left = maxf(0.0, vote_left - dt)
+		if vote_left <= 0.0 and is_host() and not in_match:
+			vote_left = -1.0
+			start_match()
+			if not in_match:
+				_share_votes()
 	if online and not multiplayer.is_server() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		_ping_t -= dt
 		if _ping_t <= 0.0:

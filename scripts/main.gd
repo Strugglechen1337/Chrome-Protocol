@@ -27,6 +27,7 @@ var flip_skin := Callable()
 var page_back := Callable()
 var leave_button: Button
 var at_home := false
+var vote_box: VBoxContainer
 var pad: MenuPad
 var sharp := 1.0
 var slow_t := 0.0
@@ -75,6 +76,8 @@ func _ready() -> void:
 	controls.chat_pressed.connect(_talk)
 	Net.begin.connect(_begin)
 	Net.left.connect(_net_left)
+	Net.host_moved.connect(_host_moved)
+	Net.votes_changed.connect(_fill_votes)
 	Net.lobby_changed.connect(_fill_lobby)
 	Net.internet.changed.connect(_fill_invite)
 	Net.chatted.connect(_chatted)
@@ -120,6 +123,9 @@ func _load() -> void:
 		Net.settings.diff = clampi(int(c.get_value("rules", "diff", 1)), 0, 2)
 		Net.settings.minutes = int(c.get_value("rules", "minutes", 5))
 		Net.settings.kill_limit = int(c.get_value("rules", "kill_limit", 15))
+		Net.settings.events = bool(c.get_value("rules", "events", true))
+		Net.settings.friends = bool(c.get_value("rules", "friends", true))
+		KillCam.enabled = bool(c.get_value("gfx", "killcam", true))
 		Sfx.volume = float(c.get_value("audio", "sfx", 0.8))
 		Sfx.music = float(c.get_value("audio", "music", 0.45))
 		Controls.vibration = bool(c.get_value("input", "vibration", true))
@@ -142,8 +148,11 @@ func _load() -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_graphics()
 	Profile.load_all()
+	if int(Data.SKINS[Net.me.skin].get("prestige", 0)) > Profile.prestige:
+		Net.me.skin = 0
 	Net.me.guns = Profile.loadout
 	Net.me.stickers = Profile.stickers
+	Net.me.effect = Profile.effect
 
 
 ## Fortschritt, Waffen und Sticker sichern und Mitspielern zeigen
@@ -151,6 +160,7 @@ func _store() -> void:
 	Profile.save_all()
 	Net.me.guns = Profile.loadout
 	Net.me.stickers = Profile.stickers
+	Net.me.effect = Profile.effect
 	Net.changed_me()
 
 
@@ -159,7 +169,7 @@ func _save() -> void:
 	c.set_value("me", "name", Net.me.name)
 	c.set_value("me", "skin", Net.me.skin)
 	if not Net.online or Net.is_host():
-		for k in ["mode", "arena", "bots", "diff", "minutes", "kill_limit"]:
+		for k in ["mode", "arena", "bots", "diff", "minutes", "kill_limit", "events", "friends"]:
 			c.set_value("rules", k, Net.settings.get(k))
 	c.set_value("audio", "sfx", Sfx.volume)
 	c.set_value("audio", "music", Sfx.music)
@@ -174,6 +184,7 @@ func _save() -> void:
 	c.set_value("hud", "radar", Hud.radar_enabled)
 	c.set_value("gfx", "fps", target_fps)
 	c.set_value("gfx", "quality", Arena.quality)
+	c.set_value("gfx", "killcam", KillCam.enabled)
 	c.set_value("gfx", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	c.save(CFG)
 
@@ -240,6 +251,8 @@ func _process(dt: float) -> void:
 			"canvas": stage_cam.look_at_from_position(Vector3(0.15, 1.15, 3.1), Vector3(-0.1, 1.0, 0.0))
 			_: stage_cam.look_at_from_position(Vector3(0.4 + sin(t) * 0.25, 1.55, 3.6), Vector3(-0.65, 1.05, 0.0))
 	_drop_hosts()
+	if is_instance_valid(vote_box) and Net.vote_left >= 0.0:
+		vote_box.get_child(0).text = "Nächste Runde in %d s  ·  Welche Arena?" % ceili(Net.vote_left)
 	if OS.has_feature("mobile") and game.active:
 		_adapt_fps(dt)
 
@@ -392,6 +405,7 @@ func _page(width := 450, skin_card := true, keys := [["A", "Wählen"], ["B", "Zu
 	flip_skin = Callable()
 	page_back = Callable()
 	leave_button = null
+	vote_box = null
 	forge = null
 	editor = null
 	if is_instance_valid(gun_view):
@@ -463,7 +477,10 @@ func _skin_card(right: float) -> void:
 		name_l.add_theme_color_override("font_color", sk.visor)
 		crew_l.text = "%s  ·  Skin %d/%d" % [sk.crew, Net.me.skin + 1, Data.SKINS.size()]
 	var flip := func(by: int) -> void:
-		Net.me.skin = posmod(Net.me.skin + by, Data.SKINS.size())
+		for _i in Data.SKINS.size():
+			Net.me.skin = posmod(Net.me.skin + by, Data.SKINS.size())
+			if int(Data.SKINS[Net.me.skin].get("prestige", 0)) <= Profile.prestige:
+				break
 		refresh.call()
 		_show_model()
 		_save()
@@ -498,11 +515,24 @@ func _option(box: Container, title_txt: String, items: Array, idx: int, changed:
 	return o
 
 
+## Zwei kurze Auswahlen nebeneinander, damit der Startknopf ohne Scrollen zu sehen ist
+func _pair(box: Container, a: OptionButton, b: OptionButton) -> void:
+	var both := HBoxContainer.new()
+	box.add_child(both)
+	box.move_child(both, a.get_parent().get_index())
+	for o in [a, b]:
+		var row: Control = o.get_parent()
+		row.get_child(0).custom_minimum_size.x = 84
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.remove_child(row)
+		both.add_child(row)
+
+
 ## Stufe und Fortschritt bis zur nächsten
 func _level_bar(box: Container) -> ProgressBar:
 	var l := Profile.level()
 	var row := HBoxContainer.new()
-	var a := Ui.label("STUFE %d" % l, 18, Ui.AMBER)
+	var a := Ui.label(("PRESTIGE %d  ·  " % Profile.prestige if Profile.prestige > 0 else "") + "STUFE %d" % l, 18, Ui.AMBER)
 	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(a)
 	row.add_child(Ui.label("noch %d XP" % (Profile.need(l + 1) - Profile.xp), 14, Ui.MUTED))
@@ -554,7 +584,7 @@ func _home() -> void:
 	var box := _page()
 	at_home = true
 	_head(box, "CHROME PROTOCOL", 48)
-	var sub := Ui.label("Cyberpunk Multiplayer Arena Shooter · Deathmatch & Gun Game", 15, Ui.MUTED)
+	var sub := Ui.label("Cyberpunk Multiplayer Arena Shooter · 7 Spielmodi, 7 Arenen", 15, Ui.MUTED)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sub)
 	_level_bar(box)
@@ -562,6 +592,7 @@ func _home() -> void:
 	box.add_child(b_solo)
 	box.add_child(Ui.button("Netzwerkspiel (LAN / Internet)", _network, 0, true))
 	_workshop(box)
+	box.add_child(Ui.button("Statistik & Aufgaben", _statistics))
 	box.add_child(Ui.button("Einstellungen & Updates", _options))
 	box.add_child(Ui.button("Spiel beenden", _quit))
 	box.add_child(Ui.neon_bar(Color(Ui.CYAN, 0.3), 1.0))
@@ -570,6 +601,68 @@ func _home() -> void:
 	ctrl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(ctrl_hint)
 	b_solo.grab_focus.call_deferred()
+
+
+func _statistics() -> void:
+	var box := _page(540, true)
+	_head(box, "STATISTIK", 40)
+	Profile.refresh_challenges()
+	_level_bar(box)
+	var st := Profile.stats
+	var favorite := "–"
+	var best := 0
+	for w in Data.WEAPONS:
+		var count := int(Profile.mastery.get(w.id, 0))
+		if count > best:
+			best = count
+			favorite = "%s (%d)" % [w.name, count]
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 16)
+	var facts := [
+		["Matches", str(st.matches)], ["Siege", str(st.wins)],
+		["Eliminierungen", str(st.kills)], ["Tode", str(st.deaths)],
+		["Kills je Tod", "%.2f" % (float(st.kills) / float(maxi(1, int(st.deaths))))], ["Kopftreffer-Kills", str(st.heads)],
+		["Trefferquote", "%.1f %%" % (100.0 * float(st.hit_shots) / float(maxi(1, int(st.shots))))], ["Beste Survival-Welle", str(st.best_wave)],
+	]
+	for fact: Array in facts:
+		var name_l := Ui.label(fact[0], 16, Ui.MUTED)
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(name_l)
+		grid.add_child(Ui.label(fact[1], 18, Ui.TEXT))
+	box.add_child(grid)
+	box.add_child(Ui.label("Lieblingswaffe:  " + favorite, 17, Ui.AMBER))
+	box.add_child(Ui.neon_bar(Ui.CYAN, 1.0))
+	for task: Array in [["Heute: 10 Eliminierungen", int(Profile.challenges.daily_kills), 10, 500], ["Diese Woche: 5 Matches", int(Profile.challenges.weekly_matches), 5, 1500]]:
+		var done: bool = task[1] >= task[2]
+		box.add_child(Ui.label("%s   %s" % [task[0], "✓ geschafft" if done else "%d/%d  ·  +%d XP" % [task[1], task[2], task[3]]], 16, Ui.GREEN if done else Ui.CYAN))
+	var effects: Array[OptionButton] = []
+	effects.append(_option(box, "Kill-Effekt", Profile.EFFECTS.map(func(e: Dictionary) -> String: return str(e.name) if int(e.level) <= Profile.access_level() else "%s (ab Stufe %d)" % [e.name, e.level]), Profile.effect, func(i: int) -> void:
+		if int(Profile.EFFECTS[i].level) <= Profile.access_level():
+			Profile.effect = i
+			_store()
+		else:
+			effects[0].select(Profile.effect)))
+	for i in Profile.EFFECTS.size():
+		effects[0].set_item_disabled(i, int(Profile.EFFECTS[i].level) > Profile.access_level())
+	if Profile.level() >= 20:
+		var note := Ui.label("Prestige: Die Stufe beginnt wieder bei 1, alles Freigeschaltete bleibt. Dafür gibt es einen besonderen Skin.", 14, Ui.MUTED)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(note)
+		var rise := Ui.button("Prestige %d erreichen" % (Profile.prestige + 1), Callable())
+		rise.pressed.connect(func() -> void:
+			if rise.has_meta("sure"):
+				Profile.advance_prestige()
+				_store()
+				_statistics()
+			else:
+				rise.set_meta("sure", true)
+				rise.text = "Noch einmal drücken zum Bestätigen")
+		box.add_child(rise)
+	var back_btn := Ui.button("Zurück", _home, 0, true)
+	box.add_child(back_btn)
+	page_back = _home
+	back_btn.grab_focus.call_deferred()
 
 
 ## Schließt das Spiel sauber: Mitspieler erfahren es sofort, Einstellungen bleiben erhalten.
@@ -589,28 +682,42 @@ func _match_options(box: Container) -> void:
 	var lim_row := []
 	var sync_vis := func() -> void:
 		if not lim_row.is_empty():
-			lim_row[0].visible = Net.settings.mode == "dm"
+			lim_row[0].visible = Net.settings.mode in ["dm", "oneshot", "team"]
+			lim_row[1].visible = Net.settings.mode != "survival"
+			lim_row[2].visible = Net.settings.mode == "team"
+			lim_row[3].text = Data.MODE_TEXT[Net.settings.mode]
 	_option(box, "Spielmodus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
 		Net.settings.mode = modes[i]
 		sync_vis.call()
 		_keep_rules())
+	var about := Ui.label("", 14, Ui.CYAN)
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(about)
+	var teams := _option(box, "Teams", ["Freunde gegen KI", "Gemischt"], 0 if Net.settings.friends else 1, func(i: int) -> void:
+		Net.settings.friends = i == 0
+		_keep_rules())
 	_option(box, "Arena", ["Zufall"] + Data.ARENAS.map(func(a: Dictionary) -> String: return a.name), Net.settings.arena + 1, func(i: int) -> void:
 		Net.settings.arena = i - 1
 		_keep_rules())
-	_option(box, "KI-Bots", range(0, 8), Net.settings.bots, func(i: int) -> void:
+	var many := _option(box, "KI-Bots", range(0, 8), Net.settings.bots, func(i: int) -> void:
 		Net.settings.bots = i
 		_keep_rules())
-	_option(box, "KI-Stärke", ["Leicht", "Normal", "Hart"], Net.settings.diff, func(i: int) -> void:
+	var hard := _option(box, "KI-Stärke", ["Leicht", "Normal", "Hart"], Net.settings.diff, func(i: int) -> void:
 		Net.settings.diff = i
 		_keep_rules())
 	var durs := Data.DURATIONS.keys()
-	_option(box, "Zeitlimit", Data.DURATIONS.values(), maxi(0, durs.find(Net.settings.minutes)), func(i: int) -> void:
+	var limit := _option(box, "Zeitlimit", Data.DURATIONS.values(), maxi(0, durs.find(Net.settings.minutes)), func(i: int) -> void:
 		Net.settings.minutes = durs[i]
 		_keep_rules())
 	var kl := _option(box, "Kill-Limit", Data.KILL_LIMITS.map(func(k: int) -> String: return "%d Kills" % k), maxi(0, Data.KILL_LIMITS.find(Net.settings.kill_limit)), func(i: int) -> void:
 		Net.settings.kill_limit = Data.KILL_LIMITS[i]
 		_keep_rules())
-	lim_row.append(kl.get_parent())
+	_option(box, "Ereignisse", ["Aus", "An"], int(bool(Net.settings.events)), func(i: int) -> void:
+		Net.settings.events = i == 1
+		_keep_rules())
+	_pair(box, many, hard)
+	_pair(box, limit, kl)
+	lim_row.append_array([kl.get_parent(), limit.get_parent(), teams.get_parent(), about])
 	sync_vis.call()
 
 
@@ -621,6 +728,7 @@ func _keep_rules() -> void:
 
 func _solo() -> void:
 	var box := _page()
+	box.add_theme_constant_override("separation", 7)
 	_head(box, "SOLO / GEGEN KI")
 	_match_options(box)
 	var b := Ui.button("Match starten", Net.start_match, 0, true)
@@ -632,7 +740,7 @@ func _solo() -> void:
 func _network() -> void:
 	var box := _page()
 	_head(box, "NETZWERKSPIEL")
-	var sub := Ui.label("Windows und Android spielen in einer Lobby – im WLAN oder per Einladungscode übers Internet.", 14, Ui.MUTED)
+	var sub := Ui.label("Windows, Linux und Android spielen in einer Lobby – im WLAN oder per Einladungscode übers Internet.", 14, Ui.MUTED)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sub)
 	var row0 := HBoxContainer.new()
@@ -685,7 +793,7 @@ func _found(h: Dictionary) -> void:
 	if not is_instance_valid(hosts_box):
 		return
 	var key: Variant = h.id if h.id else h.ip
-	var m_lbl := "Gun Game" if str(h.get("mode", "dm")) == "gungame" else "Deathmatch"
+	var m_lbl: String = Data.MODES.get(str(h.get("mode", "dm")), "Deathmatch")
 	var text := "%s  ·  %s  ·  %d/%d" % [h.name, m_lbl, h.n, Net.MAX_PLAYERS]
 	if hosts.has(key):
 		var known: Dictionary = hosts[key]
@@ -728,6 +836,7 @@ func _join(address: String, others := []) -> void:
 
 
 func _lobby() -> void:
+	Net.stop_voting()
 	var box := _page(480, true)
 	box.add_theme_constant_override("separation", 6)
 	_head(box, "LOBBY", 34)
@@ -751,6 +860,14 @@ func _lobby() -> void:
 			_fill_lobby(), 0, true)
 		box.add_child(ready_button)
 		focus_btn = ready_button
+	var look_on := CheckButton.new()
+	look_on.text = "Nur zuschauen"
+	look_on.button_pressed = Net.me.watch
+	look_on.toggled.connect(func(on: bool) -> void:
+		Net.me.watch = on
+		Net.changed_me()
+		_fill_lobby())
+	box.add_child(look_on)
 	_workshop(box)
 	leave_button = Ui.button("Lobby verlassen", Net.leave)
 	box.add_child(leave_button)
@@ -843,6 +960,8 @@ func _fill_lobby() -> void:
 		var sys_tag := "Android" if p.sys == "handy" else "PC"
 		var ping_s := (" · %d ms" % int(Net.pings.get(id, 0))) if id != 1 and Net.is_host() else ""
 		var ready_s := " ✓" if p.ready or id == 1 else ""
+		if p.get("watch", false):
+			ready_s += "  schaut zu"
 		var lbl := Ui.label("%s  [%s]%s%s" % [p.name, sys_tag, ping_s, ready_s], 16, Ui.CYAN if id == Net.my_id() else Ui.TEXT)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(lbl)
@@ -932,6 +1051,14 @@ func _options() -> void:
 		Hud.radar_enabled = on
 		_save())
 	box.add_child(rad)
+
+	var kc := CheckButton.new()
+	kc.text = "Kill-Kamera (Wiederholung nach dem Aus)"
+	kc.button_pressed = KillCam.enabled
+	kc.toggled.connect(func(on: bool) -> void:
+		KillCam.enabled = on
+		_save())
+	box.add_child(kc)
 
 	var vib := CheckButton.new()
 	vib.text = "Controller-Rumble / Vibration"
@@ -1130,38 +1257,180 @@ func _talk_close() -> void:
 
 
 func _ended(res: Dictionary) -> void:
+	for c: Variant in [popup, talk_box]:
+		if is_instance_valid(c):
+			c.queue_free()
 	hud.hide()
 	controls.hide()
 	var mine: int = game.me().fid if game.me() else -1
 	game.stop()
-	var box := _page(540, true)
+	Net.begin_voting()
+	var box := _page(540, false)
 	box.add_theme_constant_override("separation", 7)
-	_head(box, "MATCH BEENDET", 40)
-	var m_str := "GUN GAME" if str(res.mode) == "gungame" else "DEATHMATCH"
-	box.add_child(Ui.label("SIEGER (%s): %s" % [m_str, str(res.winner).to_upper()], 24, Ui.MAGENTA))
+	var mode := str(res.mode)
+	var m_str: String = str(Data.MODES.get(mode, "Deathmatch")).to_upper()
+	var me_row := {}
+	for r: Dictionary in res.rows:
+		if int(r.fid) == mine:
+			me_row = r
+	var won := not me_row.is_empty() and _won(res, me_row)
+	_head(box, "WELLE %d ERREICHT" % int(res.wave) if mode == "survival" else ("SIEG!" if won else "MATCH BEENDET"), 40)
+	var headline := "%s  ·  UNENTSCHIEDEN" % m_str if int(res.get("winner_fid", -1)) < 0 else "%s  ·  %s GEWINNT" % [m_str, str(res.winner).to_upper()]
+	if mode == "survival":
+		headline = "SURVIVAL  ·  " + ("NEUER REKORD!" if not me_row.is_empty() and int(res.wave) > int(Profile.stats.best_wave) else "BESTE WELLE: %d" % int(Profile.stats.best_wave))
+	elif mode == "infection" and int(res.get("winner_fid", -1)) >= 0:
+		headline = "%s  ·  DIE %s GEWINNEN" % [m_str, str(res.winner).to_upper()]
+	box.add_child(Ui.label(headline, 22, Ui.MAGENTA))
 	box.add_child(Ui.neon_bar(Ui.MAGENTA, 2.0))
+	_mvp(res)
 	for i in res.rows.size():
 		var r: Dictionary = res.rows[i]
-		var extra := ("Stufe %d/%d  ·  " % [mini(int(r.gg_tier) + 1, Data.WEAPONS.size()), Data.WEAPONS.size()]) if str(res.mode) == "gungame" else ""
-		box.add_child(Ui.label("%d.  %s  —  %s%d Kills / %d Tode" % [i + 1, r.name, extra, r.kills, r.deaths], 17, Ui.AMBER if int(r.fid) == mine else (Ui.CYAN if i == 0 else Ui.TEXT)))
-		if int(r.fid) == mine:
-			_earn(box, r, i == 0)
+		var extra := ""
+		match mode:
+			"gungame": extra = "Stufe %d/%d  ·  " % [mini(int(r.gg_tier) + 1, Data.WEAPONS.size()), Data.WEAPONS.size()]
+			"hill": extra = "Zone %d s  ·  " % int(r.get("hill_score", 0))
+			"infection": extra = "infiziert  ·  " if r.infected else "überlebt  ·  "
+		var col := Ui.TEXT
+		if mode in ["team", "survival"]:
+			col = Ui.CYAN if int(r.team) == 0 else Ui.MAGENTA
+		box.add_child(Ui.label("%d.  %s  —  %s%d Kills / %d Tode" % [i + 1, r.name, extra, r.kills, r.deaths], 17, Ui.AMBER if int(r.fid) == mine else col))
+	if not me_row.is_empty():
+		_earn(box, me_row, won, int(res.wave) if mode == "survival" else 0)
+	if Net.online:
+		vote_box = VBoxContainer.new()
+		box.add_child(vote_box)
+		_fill_votes()
 	var first_btn: Button
 	if Net.online:
-		first_btn = Ui.button("Zurück zur Lobby", _lobby, 0, true)
-		box.add_child(first_btn)
+		first_btn = Ui.button("Zurück zur Lobby", _lobby)
 	else:
 		first_btn = Ui.button("Nochmal spielen", Net.start_match, 0, true)
-		box.add_child(first_btn)
+	box.add_child(first_btn)
+	if not Net.online:
 		box.add_child(Ui.button("Hauptmenü", _home))
-	first_btn.grab_focus.call_deferred()
+	# Wer beim Abpfiff noch auf den Tasten ist, soll nicht versehentlich die Abstimmung verlassen
+	var target: Control = first_btn
+	if Net.online:
+		for b in vote_box.find_children("*", "Button", true, false):
+			target = b
+			break
+	target.grab_focus.call_deferred()
+
+
+func _won(res: Dictionary, r: Dictionary) -> bool:
+	if int(res.get("winner_fid", -1)) < 0:
+		return false
+	match str(res.mode):
+		"team": return int(r.team) == int(res.winner_team)
+		"infection": return bool(r.infected) == bool(res.winner_infected)
+	return int(r.fid) == int(res.winner_fid)
+
+
+## Der beste Runner steht mit seiner erfolgreichsten Waffe auf der Bühne
+func _mvp(res: Dictionary) -> void:
+	var best := {}
+	for r: Dictionary in res.rows:
+		if (int(r.kills) > 0 or int(r.get("hill_score", 0)) > 0) and (str(res.mode) != "survival" or int(r.team) == 0) and (int(res.get("winner_team", -1)) < 0 or int(r.team) == int(res.winner_team)):
+			best = r
+			break
+	if best.is_empty() or not is_instance_valid(stage):
+		return
+	var gun := 3
+	var count := 0
+	for i in Data.WEAPONS.size():
+		var k := int(best.weapon_kills.get(Data.WEAPONS[i].id, 0))
+		if k > count:
+			count = k
+			gun = i
+	if is_instance_valid(model):
+		model.queue_free()
+	model = Runner.create(int(best.skin))
+	model.hold(Data.WEAPONS[gun])
+	model.position = Vector3(0.75, 0.0, 0.0)
+	model.rotation.y = turn
+	stage.add_child(model)
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -24 - Ui.notch(screen).y
+	p.offset_bottom = -20
+	screen.add_child(p)
+	var card := VBoxContainer.new()
+	card.custom_minimum_size.x = 340
+	p.add_child(card)
+	var facts := "%d Kills · %d Tode · %d %% Treffer" % [best.kills, best.deaths, roundi(100.0 * float(best.hit_shots) / float(maxi(1, int(best.shots))))]
+	for l: Array in [["BESTER RUNNER", 15, Ui.AMBER], [str(best.name).to_upper(), 28, Data.SKINS[int(best.skin)].visor], [facts, 16, Ui.TEXT], ["%s  ·  %d Kills" % [Data.WEAPONS[gun].name, count] if count > 0 else "", 15, Ui.MUTED]]:
+		if not str(l[0]).is_empty():
+			var t := Ui.label(l[0], l[1], l[2])
+			t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			card.add_child(t)
+
+
+## Drei Arenen zur Wahl mit Stimmenstand
+func _fill_votes() -> void:
+	if not is_instance_valid(vote_box):
+		return
+	if vote_box.get_child_count() == 0:
+		vote_box.add_child(Ui.label("", 16, Ui.CYAN))
+		var fresh := HBoxContainer.new()
+		vote_box.add_child(fresh)
+	var row := vote_box.get_child(1)
+	row.visible = Net.vote_left >= 0.0
+	if Net.vote_left < 0.0:
+		vote_box.get_child(0).text = "Der Gastgeber ist in der Lobby."
+		return
+	if row.get_child_count() != Net.vote_arenas.size():
+		for c in row.get_children():
+			row.remove_child(c)
+			c.queue_free()
+		for a: int in Net.vote_arenas:
+			var b := Ui.button("", Net.vote_for_map.bind(a))
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.add_theme_font_size_override("font_size", 15)
+			row.add_child(b)
+	for i in Net.vote_arenas.size():
+		var a: int = Net.vote_arenas[i]
+		var n := Net.votes_for(a)
+		row.get_child(i).text = str(Data.ARENAS[a].name) + ("  ·  %d" % n if n > 0 else "") + ("  ✓" if int(Net.map_votes.get(Net.my_id(), -1)) == a else "")
+
+
+## Der Gastgeber ist weg: erst Match beenden, dann mit dem Nachfolger weiter in die Lobby
+func _host_moved(ready_now: bool) -> void:
+	for c: Variant in [popup, talk_box]:
+		if is_instance_valid(c):
+			c.queue_free()
+	game.stop()
+	hud.hide()
+	controls.hide()
+	if ready_now:
+		_lobby()
+		return
+	var box := _page()
+	_head(box, "GASTGEBER WECHSELT", 34)
+	box.add_child(Ui.label("Einen Moment, ein Mitspieler übernimmt die Lobby.", 16, Ui.TEXT))
 
 
 ## Verdiente XP zeigen, Balken füllen und Freischaltungen nennen
-func _earn(after: Container, row: Dictionary, won: bool) -> void:
+func _earn(after: Container, row: Dictionary, won: bool, wave := 0) -> void:
 	var before := Profile.level()
 	var start := Profile.progress()
+	Profile.stats.matches += 1
+	Profile.stats.wins += int(won)
+	Profile.stats.kills += int(row.kills)
+	Profile.stats.deaths += int(row.deaths)
+	Profile.stats.heads += int(row.get("heads", 0))
+	Profile.stats.shots += int(row.get("shots", 0))
+	Profile.stats.hit_shots += int(row.get("hit_shots", 0))
+	var weapon_counts: Variant = row.get("weapon_kills", {})
+	if weapon_counts is Dictionary:
+		for w in Data.WEAPONS:
+			Profile.mastery[w.id] = int(Profile.mastery.get(w.id, 0)) + maxi(0, int(weapon_counts.get(w.id, 0)))
 	var got := Profile.reward(int(row.kills), int(row.get("heads", 0)), won, true)
+	if wave > 0:
+		got.append(["Welle %d" % wave, wave * 60])
+		Profile.stats.best_wave = maxi(int(Profile.stats.best_wave), wave)
+	got.append_array(Profile.progress_challenges(int(row.kills)))
 	Profile.xp += Profile.total(got)
 	_store()
 	# Erst nach der Rangliste anhängen

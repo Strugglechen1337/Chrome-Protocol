@@ -3,6 +3,7 @@ class_name Profile
 
 const FILE := "user://profil.cfg"
 const MAX_STICKERS := 8
+const EFFECTS := [{"name": "Standard", "level": 1}, {"name": "Ionenblitz", "level": 5}, {"name": "Goldsplitter", "level": 10}]
 
 ## Lacke für alle Metallteile. pattern: 0 einfarbig, 1 Tarn, 2 Tiger, 3 Waben, 4 Digital, 5 Leiterbahnen, 6 Verlauf
 const PAINTS: Array[Dictionary] = [
@@ -20,6 +21,7 @@ const PAINTS: Array[Dictionary] = [
 	{"name": "Sonnenuntergang", "level": 16, "a": Color("5b1fd6"), "b": Color("ff5a2c"), "pattern": 6, "gloss": 0.6},
 	{"name": "Eistiger", "level": 18, "a": Color("bff2ff"), "b": Color("14527a"), "pattern": 2, "gloss": 0.55},
 	{"name": "Gold", "level": 20, "a": Color("ffb52e"), "b": Color("ffb52e"), "pattern": 0, "gloss": 1.0},
+	{"name": "Meisterchrom", "level": 1, "mastery": 100, "a": Color("cbd9ee"), "b": Color("4d81a8"), "pattern": 5, "gloss": 1.0},
 ]
 const GLOWS: Array[Dictionary] = [
 	{"name": "Werk", "level": 1, "color": Color.WHITE},
@@ -59,6 +61,12 @@ const STICKERS: Array[Dictionary] = [
 	{"id": "ziel", "name": "Fadenkreuz", "level": 12}, {"id": "chip", "name": "Chip", "level": 14},
 ]
 
+static var prestige := 0
+static var unlock_floor := 1
+static var effect := 0
+static var mastery := {}
+static var challenges := {}
+static var stats := {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "heads": 0, "shots": 0, "hit_shots": 0, "best_wave": 0}
 static var xp := 0
 static var loadout := {}  # Waffen-ID -> {"paint", "glow", "mod"}
 static var stickers: Array = []  # [Motiv, Knochen, Position, Drehung (Quaternion), Größe]
@@ -70,6 +78,21 @@ static func load_all() -> void:
 	if c.load(file) != OK:
 		return
 	xp = maxi(0, int(c.get_value("profil", "xp", 0)))
+	prestige = maxi(0, int(c.get_value("profil", "prestige", 0)))
+	unlock_floor = clampi(int(c.get_value("profil", "freigabe_stufe", 1)), 1, 99)
+	effect = clampi(int(c.get_value("profil", "effekt", 0)), 0, EFFECTS.size() - 1)
+	if int(EFFECTS[effect].level) > access_level():
+		effect = 0
+	var saved_mastery: Variant = c.get_value("profil", "waffen_kills", {})
+	mastery = {}
+	if saved_mastery is Dictionary:
+		for w in Data.WEAPONS:
+			mastery[w.id] = maxi(0, _int(saved_mastery.get(w.id, 0)))
+	var saved_challenges: Variant = c.get_value("profil", "aufgaben", {})
+	challenges = saved_challenges if saved_challenges is Dictionary else {}
+	var saved_stats: Variant = c.get_value("profil", "statistik", {})
+	for key in stats:
+		stats[key] = maxi(0, int(saved_stats.get(key, 0))) if saved_stats is Dictionary else 0
 	loadout = clean_loadout(c.get_value("profil", "waffen", {}))
 	stickers = clean_stickers(c.get_value("profil", "sticker", []))
 
@@ -77,9 +100,44 @@ static func load_all() -> void:
 static func save_all() -> void:
 	var c := ConfigFile.new()
 	c.set_value("profil", "xp", xp)
+	c.set_value("profil", "prestige", prestige)
+	c.set_value("profil", "freigabe_stufe", unlock_floor)
+	c.set_value("profil", "effekt", effect)
+	c.set_value("profil", "statistik", stats)
+	c.set_value("profil", "aufgaben", challenges)
+	c.set_value("profil", "waffen_kills", mastery)
 	c.set_value("profil", "waffen", loadout)
 	c.set_value("profil", "sticker", stickers)
 	c.save(file)
+
+
+## Aufgaben werden bei abgeschlossenen Matches gezählt und automatisch belohnt.
+static func refresh_challenges() -> void:
+	var day := Time.get_date_string_from_system()
+	var local_unix := int(Time.get_unix_time_from_system()) + int(Time.get_time_zone_from_system().bias) * 60
+	var week := (local_unix + 259200) / 604800
+	if str(challenges.get("day", "")) != day:
+		challenges["day"] = day
+		challenges["daily_kills"] = 0
+		challenges["daily_paid"] = false
+	if int(challenges.get("week", -1)) != week:
+		challenges["week"] = week
+		challenges["weekly_matches"] = 0
+		challenges["weekly_paid"] = false
+
+
+static func progress_challenges(kills: int) -> Array:
+	refresh_challenges()
+	challenges.daily_kills = int(challenges.daily_kills) + maxi(0, kills)
+	challenges.weekly_matches = int(challenges.weekly_matches) + 1
+	var rewards := []
+	if int(challenges.daily_kills) >= 10 and not bool(challenges.daily_paid):
+		challenges.daily_paid = true
+		rewards.append(["Tagesaufgabe: 10 Eliminierungen", 500])
+	if int(challenges.weekly_matches) >= 5 and not bool(challenges.weekly_paid):
+		challenges.weekly_paid = true
+		rewards.append(["Wochenaufgabe: 5 Matches", 1500])
+	return rewards
 
 
 ## XP, die Stufe n insgesamt braucht
@@ -97,6 +155,19 @@ static func level_of(points: int) -> int:
 
 static func level() -> int:
 	return level_of(xp)
+
+
+static func access_level() -> int:
+	return maxi(unlock_floor, level())
+
+
+static func advance_prestige() -> bool:
+	if level() < 20:
+		return false
+	unlock_floor = maxi(unlock_floor, level())
+	prestige += 1
+	xp = 0
+	return true
 
 
 ## Fortschritt innerhalb der Stufe, 0 bis 1
@@ -121,9 +192,11 @@ static func total(rows: Array) -> int:
 ## Alles, was zwischen zwei Stufen neu dazugekommen ist
 static func unlocked(before: int, after: int) -> Array[String]:
 	var out: Array[String] = []
+	if unlock_floor > 1:
+		before = maxi(before, unlock_floor)  # Nach einem Prestige ist das meiste längst frei
 	for kind in [["Lack", PAINTS], ["Leuchtfarbe", GLOWS], ["Modul", MODS], ["Sticker", STICKERS]]:
 		for e: Dictionary in kind[1]:
-			if int(e.level) > before and int(e.level) <= after:
+			if not e.has("mastery") and int(e.level) > before and int(e.level) <= after:
 				out.append("%s: %s" % [kind[0], e.name])
 	return out
 

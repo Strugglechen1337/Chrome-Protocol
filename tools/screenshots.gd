@@ -110,4 +110,5 @@ const SHOTS := [
 	[3, "ubahn.jpg", "smg", Vector3(-14, 0.1, 13), Vector3(8, 1.6, 9), Vector3(-7, 0.1, 12.0), Vector3(-3, 0.1, 10.5)],
 	[4, "nachtmarkt.jpg", "plasma", Vector3(-8, 0.1, 15), Vector3(-1, 2.2, 0), Vector3(-1.6, 0.1, 6), Vector3(3.0, 0.1, 3)],
 	[5, "skyline.jpg", "sniper", Vector3(-4, 0.1, 10), Vector3(4, 1.7, -10), Vector3(-2.5, 0.1, 3), Vector3(2.4, 0.1, 0)],
+	[6, "fabrik.jpg", "rifle", Vector3(16, 0.1, 13.4), Vector3(-2, 2.2, 0), Vector3(9.5, 0.1, 9.5), Vector3(8.0, 0.1, 5.5)],
 ]

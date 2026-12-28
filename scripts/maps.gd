@@ -127,8 +127,8 @@ static func hafen(a: Arena, c1: Color, c2: Color, mode: String) -> void:
 		a.start(Vector3(-8 * s, 0, 21.5 * s))
 		a.start(Vector3(41 * s, 4.4, -5 * s))
 	a.flood(Vector3(0, 14.6, 0), Vector3(0, 0, 0.1), Color("fff0d8"), 9.0, 22.0, 55.0)
-	a._add_pickup(Vector3(0, 5.05, 0), "railgun" if mode == "dm" else "shield")
-	a._add_pickup(Vector3(0, 0, 0), "rocket" if mode == "dm" else "health")
+	a._add_pickup(Vector3(0, 5.05, 0), "railgun" if Data.free_arms(mode) else "shield")
+	a._add_pickup(Vector3(0, 0, 0), "rocket" if Data.free_arms(mode) else "health")
 
 
 # --- U-Bahnhof -------------------------------------------------------------------
@@ -249,8 +249,8 @@ static func metro(a: Arena, c1: Color, c2: Color, mode: String) -> void:
 		a.start(Vector3(2.0 * s, 4.25, 17.0 * s))
 		a.start(Vector3(-31 * s, 0, 7.0 * s))
 	a.lamp(Vector3(0, 2.0, 0), Color("ffb070"), 2.2, 11.0)
-	a._add_pickup(Vector3(0, -1.2, 0), "rocket" if mode == "dm" else "health")
-	a._add_pickup(Vector3(25, 4.25, 0), "railgun" if mode == "dm" else "shield")
+	a._add_pickup(Vector3(0, -1.2, 0), "rocket" if Data.free_arms(mode) else "health")
+	a._add_pickup(Vector3(25, 4.25, 0), "railgun" if Data.free_arms(mode) else "shield")
 	a._add_pickup(Vector3(-25, 4.25, 0), "health")
 
 
@@ -414,8 +414,8 @@ static func markt(a: Arena, c1: Color, c2: Color, mode: String) -> void:
 	a.sign_text(Vector3(0, 7.2, -0.02), 180, "NACHTMARKT", c2, 1.3)
 	a.lamp(Vector3(0, 6.4, 0), c1, 3.4, 16.0)
 	a.lamp(Vector3(0, 2.4, 0), Color("ffb878"), 2.4, 10.0)
-	a._add_pickup(Vector3(0, 3.7, 0), "railgun" if mode == "dm" else "shield")
-	a._add_pickup(Vector3(0, 0, 0), "rocket" if mode == "dm" else "health")
+	a._add_pickup(Vector3(0, 3.7, 0), "railgun" if Data.free_arms(mode) else "shield")
+	a._add_pickup(Vector3(0, 0, 0), "rocket" if Data.free_arms(mode) else "health")
 
 
 static func _stall(a: Arena, at: Vector3, yaw_deg: float, col: Color) -> void:
@@ -512,7 +512,7 @@ static func dach(a: Arena, c1: Color, c2: Color, mode: String) -> void:
 
 		a._add_pickup(north + Vector3(3.6 * s, 0, 2.6 * s), "health")
 		a._add_pickup(east + Vector3(-4.6 * s, 0, -5.6 * s), "shield")
-		a._add_pickup(tower + Vector3(0, 0, 0), ("railgun" if s > 0 else "rocket") if mode == "dm" else "shield")
+		a._add_pickup(tower + Vector3(0, 0, 0), ("railgun" if s > 0 else "rocket") if Data.free_arms(mode) else "shield")
 		a.start(north + Vector3(-7.0 * s, 0, 3.4 * s))
 		a.start(east + Vector3(4.6 * s, 0, 5.4 * s))
 		a.start(Vector3(-9.8 * s, 0, 1.8 * s))
@@ -554,3 +554,170 @@ static func _tank(a: Arena, at: Vector3, mat: Material, dark: Material) -> void:
 	for k in 3:
 		a.block(at + Vector3(0, 2.9, 0), Vector3(2.75, 2.6, 1.6), mat, _y(k * 60.0), k == 0)
 		a.put(at + Vector3(0, 4.3, 0), Vector3(2.3, 0.3, 1.3), dark, _y(k * 60.0))
+
+
+## Industriehalle mit umlaufenden Wegen und mehreren Deckungen.
+static func fabrik(a: Arena, c1: Color, c2: Color, mode: String) -> void:
+	a.bounds = Rect2(-32, -21, 64, 42)
+	var ground := _paint("concrete_floor", "a4a9b0", 0.16, 0.8, 0.0)
+	var wall := _paint("corrugated", "94a4b2", 0.3, 0.85, 0.1)
+	var plinth := _paint("concrete_wall", "6c727a", 0.2)
+	var conc := _paint("concrete_wall", "474d56", 0.2)
+	var steel := _paint("metal_plate", "8d99a5", 0.28, 0.8, 0.12)
+	var dark := _paint("metal_plate", "454c56", 0.5, 0.85, 0.12)
+	var paint := _paint("metal_plate", "ff9a2c", 0.3, 0.75, 0.05)
+	var teal := _paint("metal_plate", "52b0c4", 0.3, 0.75, 0.05)
+	var pale := _paint("concrete_wall", "a9b4bf", 0.25)
+	var warn := _paint("concrete_floor", "f0c02a", 0.6, 1.0, 0.0)
+	var melt := Color("ff6a1a")
+	var cold := Color("d8ebff")
+
+	# Halle
+	a.block(Vector3(0, -0.5, 0), Vector3(66, 1, 44), ground)
+	a.block(Vector3(0, 10.5, 0), Vector3(66, 1, 44), conc)
+	for i in 9:
+		a.put(Vector3(-32 + i * 8, 9.7, 0), Vector3(0.5, 0.7, 42), dark)
+	for z: float in [-7.0, 7.0]:
+		a.put(Vector3(0, 9.45, z), Vector3(64, 0.35, 0.35), paint)
+
+	# Reaktor in der Mitte, geht bis unters Dach
+	for turn: float in [0.0, 45.0]:
+		a.block(Vector3(0, 0.3, 0), Vector3(6.0, 0.6, 6.0), steel, _y(turn))
+		a.block(Vector3(0, 5.0, 0), Vector3(3.6, 10.0, 3.6), dark, _y(turn))
+		for y: float in [1.5, 3.3, 5.8, 7.6]:
+			a.put(Vector3(0, y, 0), Vector3(3.76, 0.16, 3.76), Arena.neon_mat(c1, 2.4), _y(turn))
+		for y: float in [2.4, 6.7]:
+			a.put(Vector3(0, y, 0), Vector3(3.9, 0.9, 1.5), teal, _y(turn))
+			a.put(Vector3(0, y, 0), Vector3(1.5, 0.9, 3.9), teal, _y(turn))
+		a.put(Vector3(0, 9.0, 0), Vector3(4.6, 1.2, 4.6), steel, _y(turn))
+		a.put(Vector3(0, 0.62, 0), Vector3(6.05, 0.05, 6.05), Arena.neon_mat(c1, 1.4), _y(turn))
+		a.put(Vector3(0, 0.66, 0), Vector3(5.8, 0.05, 5.8), steel, _y(turn))
+
+	for s: float in [-1.0, 1.0]:
+		var col := c1 if s > 0 else c2
+		# Wände mit Sockel, Stützen und Rohren
+		a.block(Vector3(0, 5, 21.5 * s), Vector3(66, 10, 1), wall)
+		a.block(Vector3(32.5 * s, 5, 0), Vector3(1, 10, 44), wall)
+		a.put(Vector3(0, 0.6, 20.96 * s), Vector3(64, 1.2, 0.12), plinth)
+		a.put(Vector3(31.96 * s, 0.6, 0), Vector3(0.12, 1.2, 42), plinth)
+		for i in 9:
+			a.put(Vector3(-32 + i * 8, 5, 20.9 * s), Vector3(0.5, 10, 0.3), dark)
+		for p: Array in [[7.9, 0.36, paint], [8.45, 0.26, teal], [8.85, 0.2, steel]]:
+			a.put(Vector3(0, p[0], 20.7 * s), Vector3(64, p[1], p[1]), p[2])
+			a.put(Vector3(31.7 * s, p[0], 0), Vector3(p[1], p[1], 42), p[2])
+
+		# Hochofen an der Stirnwand
+		a.put(Vector3(31.9 * s, 3.0, 0), Vector3(0.5, 5.2, 9.0), dark)
+		a.put(Vector3(31.62 * s, 2.9, 0), Vector3(0.1, 3.4, 7.2), Arena.neon_mat(melt, 1.7))
+		for k in 9:
+			a.put(Vector3(31.5 * s, 2.9, -3.6 + k * 0.9), Vector3(0.16, 3.5, 0.2), dark)
+		for y: float in [1.1, 2.9, 4.7]:
+			a.put(Vector3(31.48 * s, y, 0), Vector3(0.2, 0.22, 7.6), dark)
+		a.sign_text(Vector3(31.6 * s, 6.3, 0), -90.0 * s, "OFEN 1" if s > 0 else "OFEN 2", melt, 1.0)
+		a.lamp(Vector3(29.6 * s, 2.8, 0), melt, 3.2, 12.0)
+
+		# Glutrinne unter der Brücke, bündig im Boden
+		a.put(Vector3(12 * s, 0.015, 0), Vector3(2.0, 0.03, 27.0), dark)
+		a.put(Vector3(12 * s, 0.03, 0), Vector3(1.1, 0.03, 26.4), Arena.neon_mat(melt, 1.5))
+		for k in 14:
+			a.put(Vector3(12 * s, 0.05, -13 + k * 2.0), Vector3(1.9, 0.05, 0.14), dark)
+		for e: float in [-1.25, 1.25]:
+			a.put(Vector3(12 * s + e, 0.012, 0), Vector3(0.3, 0.024, 27.0), warn)
+		a.lamp(Vector3(12 * s, 1.6, 7.5 * s), melt, 2.0, 9.0)
+
+		# Galerie, Brücke und Steg am Reaktor
+		a.block(Vector3(0, 4.0, 19.1 * s), Vector3(64, 0.4, 3.8), steel)
+		a.block(Vector3(12 * s, 4.0, 0), Vector3(3.4, 0.4, 34.4), steel)
+		a.block(Vector3(0, 4.0, 4.4 * s), Vector3(20.6, 0.4, 2.6), steel)
+		a.put(Vector3(0, 3.77, 19.1 * s), Vector3(64, 0.06, 3.6), pale)
+		a.put(Vector3(12 * s, 3.77, 0), Vector3(3.2, 0.06, 34), pale)
+		a.put(Vector3(0, 3.77, 4.4 * s), Vector3(20.4, 0.06, 2.4), pale)
+		a.put(Vector3(0, 3.86, 17.14 * s), Vector3(64, 0.34, 0.14), paint)
+		for x: float in [-28.0, -8.0, 8.0, 28.0]:
+			a.block(Vector3(x, 1.9, 17.5 * s), Vector3(0.4, 3.8, 0.4), paint)
+			a.put(Vector3(x, 3.4, 18.3 * s), Vector3(0.24, 0.24, 2.0), paint, Basis(Vector3.RIGHT, -0.5 * s))
+		for r: Array in [[-32.0, -21.5], [-18.3, -13.7], [-10.3, 10.3], [13.7, 32.0]]:
+			a.rail(Vector3(float(r[0]) * s, 4.2, 17.25 * s), Vector3(float(r[1]) * s, 4.2, 17.25 * s), steel, col)
+		for r: Array in [[-17.2, -5.7], [-3.1, 3.1], [5.7, 17.2]]:
+			a.rail(Vector3(10.35 * s, 4.2, float(r[0])), Vector3(10.35 * s, 4.2, float(r[1])), steel, col)
+		a.rail(Vector3(13.65 * s, 4.2, -17.2), Vector3(13.65 * s, 4.2, 17.2), steel, col)
+		a.rail(Vector3(-10.3, 4.2, 5.65 * s), Vector3(10.3, 4.2, 5.65 * s), steel, col)
+		# Rampe zur Galerie
+		a.slope(Vector3(-30.0 * s, 0, 15.4 * s), Vector3(-21.5 * s, 4.2, 15.4 * s), 2.8, steel, col, pale)
+		a.block(Vector3(-19.9 * s, 4.0, 15.6 * s), Vector3(3.2, 0.4, 3.3), steel)
+		a.put(Vector3(-18.35 * s, 2.0, 14.3 * s), Vector3(0.3, 3.8, 0.3), paint)
+		a.waypoints.append(Vector3(-19.9 * s, 4.2, 15.6 * s))
+		a.waypoints.append(Vector3(-19.9 * s, 4.2, 18.6 * s))
+		for x in range(-30, 31, 4):
+			a.waypoints.append(Vector3(x, 4.2, 19.0 * s))
+		for z in range(-16, 17, 4):
+			a.waypoints.append(Vector3(12 * s, 4.2, z))
+		for x: float in [-8.0, -4.0, 0.0, 4.0, 8.0]:
+			a.waypoints.append(Vector3(x, 4.2, 4.4 * s))
+
+		# Förderband mit Fracht und Prüfbogen
+		a.block(Vector3(-21 * s, 0.5, 5.5 * s), Vector3(14, 1.0, 2.0), dark)
+		a.put(Vector3(-21 * s, 1.02, 5.5 * s), Vector3(13.8, 0.06, 1.6), conc)
+		for e: float in [-0.95, 0.95]:
+			a.put(Vector3(-21 * s, 1.05, 5.5 * s + e), Vector3(14.1, 0.16, 0.14), paint)
+			a.put(Vector3(-21 * s, 0.55, 5.5 * s + e * 1.07), Vector3(13.6, 0.07, 0.04), Arena.neon_mat(col, 2.0))
+			a.block(Vector3(-20 * s, 1.6, 5.5 * s + e * 1.45), Vector3(0.7, 3.2, 0.35), teal)
+		for k in 15:
+			a.put(Vector3((-27.6 + k * 0.94) * s, 1.06, 5.5 * s), Vector3(0.1, 0.05, 1.5), steel)
+		a.put(Vector3(-20 * s, 3.3, 5.5 * s), Vector3(1.0, 0.5, 3.4), teal)
+		a.put(Vector3(-20 * s, 3.03, 5.5 * s), Vector3(0.5, 0.06, 2.2), Arena.neon_mat(col, 3.0))
+		for b: Array in [[-26.2, 0.95, paint], [-23.4, 0.8, steel], [-17.0, 1.05, teal]]:
+			var d: float = b[1]
+			a.block(Vector3(float(b[0]) * s, 1.05 + d * 0.5, 5.5 * s), Vector3(d, d, d), b[2], _y(12.0 * d))
+			a.put(Vector3(float(b[0]) * s, 1.05 + d * 0.5, 5.5 * s), Vector3(d + 0.03, 0.1, d + 0.03), dark, _y(12.0 * d))
+
+		# Presse mit leuchtendem Werkstück
+		var m := Vector3(21.5 * s, 0, 10.0 * s)
+		a.block(m + Vector3(0, 0.6, 0), Vector3(5.2, 1.2, 3.6), dark)
+		a.block(m + Vector3(0, 3.3, 0), Vector3(5.2, 1.4, 3.6), teal)
+		for x: float in [-2.2, 2.2]:
+			a.block(m + Vector3(x, 1.95, 0), Vector3(0.8, 1.5, 3.4), teal)
+		a.put(m + Vector3(0, 2.35, 0), Vector3(2.2, 0.6, 2.2), steel)
+		a.put(m + Vector3(0, 1.32, 0), Vector3(1.8, 0.24, 1.8), Arena.neon_mat(melt, 2.6))
+		for e: float in [-1.82, 1.82]:
+			a.put(m + Vector3(0, 3.3, e), Vector3(4.4, 0.12, 0.04), Arena.neon_mat(col, 2.2))
+			a.put(m + Vector3(0, 0.3, e), Vector3(5.0, 0.22, 0.04), warn)
+		for x: float in [-1.4, 1.4]:
+			a.put(m + Vector3(x, 6.6, 0), Vector3(0.5, 5.4, 0.5), steel)
+		a.sign_text(m + Vector3(0, 3.62, -1.84 * s), 180 if s > 0 else 0, "PRESSE 0%d" % (3 if s > 0 else 7), Color("ffd9a0") * 0.6, 0.4)
+
+		# Deckung am Boden
+		_tank(a, Vector3(-5.5 * s, 0, 11.0 * s), teal, dark)
+		a.block(Vector3(5.6 * s, 0.6, 9.6 * s), Vector3(3.2, 1.2, 0.5), plinth)
+		a.block(Vector3(17.5 * s, 0.6, 1.8 * s), Vector3(0.5, 1.2, 3.0), plinth)
+		a._add_prop("server_rack", Vector3(3.2 * s, 0, 20.3 * s), 180 if s > 0 else 0, Vector3(1.0, 2.1, 1.0), Vector3(0, 1.05, 0))
+		a._add_prop("generator", Vector3(-13.6 * s, 0, 19.4 * s), 20, Vector3(1.4, 1.1, 1.0), Vector3(0, 0.55, 0))
+		a._add_prop("crate", Vector3(-7.6 * s, 0, 5.0 * s), 35, Vector3(1.5, 0.9, 1.0), Vector3(0, 0.45, 0))
+		a._add_prop("barrel", Vector3(25.4 * s, 0, 11.4 * s), 10, Vector3(0.7, 1.1, 0.7), Vector3(0, 0.55, 0))
+		a._add_prop("barrel", Vector3(25.9 * s, 0, 10.5 * s), 60, Vector3(0.7, 1.1, 0.7), Vector3(0, 0.55, 0))
+		a._add_prop("barrier", Vector3(-25.0 * s, 0, 10.6 * s), 12, Vector3(2.4, 1.05, 0.7), Vector3(0, 0.52, 0))
+		a._add_prop("hvac", Vector3(20.0 * s, 4.2, 20.0 * s), 0 if s > 0 else 180, Vector3(2.5, 1.4, 1.5), Vector3(0, 0.7, 0))
+
+		# Laufwege auf dem Boden, Reklame, Schrift
+		for z: float in [8.0, 13.4]:
+			a.put(Vector3(-0.0, 0.012, z * s), Vector3(20.0, 0.024, 0.14), warn)
+		a._add_billboard(Vector3(-16 * s, 6.5, 20.75 * s), 180 if s > 0 else 0, 1 if s > 0 else 2, col, Vector2(5.0, 2.4))
+		a.sign_text(Vector3(6 * s, 6.6, 20.85 * s), 180 if s > 0 else 0, "CHROMWERK 7", cold * 0.6, 1.3)
+
+		# Licht
+		for x: float in [-24.0, -8.0, 8.0, 24.0]:
+			a.put(Vector3(x, 9.2, 11.0 * s), Vector3(6.0, 0.12, 0.3), Arena.neon_mat(cold, 3.2))
+			a.lamp(Vector3(x, 7.4, 11.0 * s), cold, 5.6, 19.0)
+			a.put(Vector3(x, 3.7, 19.1 * s), Vector3(3.6, 0.06, 0.16), Arena.neon_mat(cold, 2.4))
+		a.lamp(Vector3(3.6 * s, 2.2, 3.6 * s), c1, 2.6, 10.0)
+
+		a._add_jump_pad(Vector3(-1.0 * s, 0, 14.8 * s), Vector3(0, 15.0, 5.0 * s), col)
+		a._add_pickup(Vector3(-22.0 * s, 0, -4.0 * s), "health")
+		a._add_pickup(Vector3(17.5 * s, 0, 15.0 * s), "shield")
+		a.start(Vector3(-29.0 * s, 0, 19.2 * s))
+		a.start(Vector3(29.0 * s, 0, 17.6 * s))
+		a.start(Vector3(-29.0 * s, 0, -2.5 * s))
+		a.start(Vector3(4.0 * s, 4.2, 19.0 * s))
+	a._add_pickup(Vector3(0, 4.2, 4.4), "railgun" if Data.free_arms(mode) else "shield")
+	a._add_pickup(Vector3(0, 0, -10.8), "rocket" if Data.free_arms(mode) else "health")
+	a._add_pickup(Vector3(0, 4.2, -4.4), "health")

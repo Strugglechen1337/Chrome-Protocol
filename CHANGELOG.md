@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 — Overdrive: fünf neue Modi, Kill-Kamera, Neon-Fabrik und Prestige
+
+- **Fünf neue Spielmodi:** One Shot, Team Deathmatch, King of the Hill, Cyber Infection und Survival. In der Auswahl steht zu jedem Modus ein kurzer Satz.
+- **Teams nach Wahl:** „Freunde gegen KI“ hält alle Mitspieler zusammen, „Gemischt“ teilt auf. Teamfarben an Figur, Name, Radar und Punktetafel.
+- **Survival:** Die Wellen werden größer und stärker, jede fünfte bringt einen Boss. Ausgeschaltete schauen den anderen zu und kommen mit der nächsten Welle zurück. Deine beste Welle wird gespeichert.
+- **King of the Hill:** Leuchtende Zone mit Wegweiser und Entfernung. Die Farbe zeigt, wem sie gehört.
+- **Neue Arena Neon-Fabrik:** Stahlwerk mit Glutrinnen, Förderbändern, Pressen, Galerien und einem Reaktor in der Mitte.
+- **Kill-Kamera:** Zeigt die letzten Sekunden aus Sicht des Gegners (abschaltbar). Der entscheidende Abschuss läuft in Zeitlupe.
+- **Arena-Ereignisse:** Stromausfall, wenig Schwerkraft und Nachschub (abschaltbar).
+- **Matchende:** Der beste Runner steht mit seiner erfolgreichsten Waffe auf der Bühne. Im Netzwerk stimmen alle über drei Arenen ab, danach startet die nächste Runde von selbst.
+- **Zuschauen:** In der Lobby „Nur zuschauen“ einschalten und im Match zwischen den Runnern wechseln.
+- **Gastgeber weg? Lobby bleibt:** Im WLAN übernimmt ein Mitspieler mit denselben Regeln, wenn noch mindestens zwei Leute da sind.
+- **Statistik & Aufgaben:** Eigene Seite mit Trefferquote, Lieblingswaffe, Tages- und Wochenaufgabe und Kill-Effekten.
+- **Prestige:** Ab Stufe 20 von vorn beginnen und alles Freigeschaltete behalten. Dafür gibt es die Skins Prestige Chrome und Prestige Nova. 100 Kills mit einer Waffe schalten den Lack Meisterchrom frei.
+- **Gun Game:** Nur Abschüsse mit der aktuellen Waffe zählen, verspätete Raketen gewinnen kein Finale mehr. Gleichstand wird als Unentschieden gewertet.
+- **Netzwerk:** Der Punktestand geht getrennt und seltener raus, das spart Daten. Alle Geräte brauchen Version 0.5.0.
+
 ## 0.4.0 — Butterweiche 120-Hz-Steuerung, diskrete Controller-Zielhilfe, Cyber-Radar & Schießstand
 
 - **Linux:** Das Spiel gibt es jetzt auch für Linux (64 Bit), mit eigenem Updater und gemeinsam spielbar mit Windows und Android.

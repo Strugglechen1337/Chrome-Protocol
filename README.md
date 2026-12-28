@@ -4,7 +4,7 @@
 
 <p align="center">
 <b>Cyberpunk-Arena-Shooter für Windows, Linux und Android, auch für den AYN Thor.</b><br>
-Bis zu acht Runner, sechs Arenen, neun Waffen. Allein gegen Bots oder zusammen im WLAN und übers Internet.
+Bis zu acht Runner, sieben Arenen, sieben Spielmodi, neun Waffen. Allein gegen Bots oder zusammen im WLAN und übers Internet.
 </p>
 
 <p align="center">
@@ -30,9 +30,24 @@ Bis zu acht Runner, sechs Arenen, neun Waffen. Allein gegen Bots oder zusammen i
 - **Butterweiche Steuerung (bis 120 FPS):** 3D-Physik-Interpolation, Dual-Zone-Stick-Kurve, 3-stufige **diskrete Controller-Zielhilfe**, optionales **Gyro-Feinzielen** (AYN Thor) und **Cyber-Radar**.
 - **XP, Waffenschmiede & Schießstand:** Jedes Match bringt XP für Lacke, Leuchtfarben und Module — alles lässt sich direkt aus der Schmiede am **Schießstand** testen.
 - **Eigene Sticker:** 16 Motive, die du frei auf deinen Roboter klebst. Deine Mitspieler sehen sie auch.
-- **Zwei Spielarten:** Im **Deathmatch** kämpft jeder gegen jeden. Im **Gun Game** bringt jeder Abschuss die nächste Waffe, und der erste Abschuss mit der Klinge gewinnt.
+- **Sieben Spielmodi:** Vom klassischen Deathmatch über Teams und Kontrollzone bis zu gemeinsamen Gegnerwellen, siehe [unten](#spielmodi).
+- **Kill-Kamera & Zeitlupe:** Nach dem Aus siehst du über die Schulter des Gegners, wie es passiert ist. Der entscheidende Abschuss läuft in Zeitlupe.
+- **Lebendige Arenen:** Stromausfall, wenig Schwerkraft und Nachschub mischen das Match auf. Lässt sich abschalten.
+- **Statistik, Aufgaben & Prestige:** Tages- und Wochenaufgaben, Waffenmeisterschaft, Kill-Effekte und zwei besondere Skins.
 - **Ohne Server:** Im WLAN finden sich die Geräte von selbst, übers Internet reicht ein Einladungscode.
 - **Aktuell mit einem Klick:** Das Spiel meldet neue Versionen und lädt sie geprüft herunter.
+
+## Spielmodi
+
+| Modus | Darum geht es |
+|---|---|
+| **Deathmatch** | Jeder gegen jeden bis zum Kill-Limit |
+| **One Shot** | Jeder Treffer ist tödlich |
+| **Team Deathmatch** | Cyan gegen Magenta: Freunde zusammen gegen die KI oder gemischte Teams |
+| **King of the Hill** | Die leuchtende Zone 60 Sekunden allein halten, sie wandert alle 30 Sekunden |
+| **Cyber Infection** | Ein ausgeloster Infizierter jagt mit der Klinge, wer fällt, wechselt die Seite |
+| **Survival** | Alle zusammen gegen immer stärkere Wellen, jede fünfte bringt einen Boss |
+| **Gun Game** | Jeder Abschuss bringt die nächste Waffe, die Klinge entscheidet |
 
 ## Arenen
 
@@ -41,6 +56,7 @@ Bis zu acht Runner, sechs Arenen, neun Waffen. Allein gegen Bots oder zusammen i
 | ![Neon-Sektor 07](docs/neon_sektor.jpg)<br>**Neon-Sektor 07**<br>Dachplattformen, Holoturm und Sprungfelder im Regen | ![Daten-Kern](docs/daten_kern.jpg)<br>**Daten-Kern**<br>Server-Reaktor mit engen Gängen und Brücken |
 | ![Containerhafen](docs/hafen.jpg)<br>**Containerhafen**<br>Lange Sichtlinien unter der Kranbrücke, ideal für den Sniper | ![U-Bahnhof Null](docs/ubahn.jpg)<br>**U-Bahnhof Null**<br>Bahnsteige, begehbare Züge und Galerien |
 | ![Nachtmarkt](docs/nachtmarkt.jpg)<br>**Nachtmarkt**<br>Enge Gassen, Schaufenster und Dachstege | ![Skyline 88](docs/skyline.jpg)<br>**Skyline 88**<br>Hochhausdächer. Wer danebentritt, stürzt ab |
+| ![Neon-Fabrik](docs/fabrik.jpg)<br>**Neon-Fabrik**<br>Stahlwerk mit Glutrinnen, Pressen und Galerien um einen Reaktor | ![Kill-Kamera](docs/killcam.jpg)<br>**Kill-Kamera**<br>So hat dich der Gegner erwischt |
 
 ## Waffen
 
@@ -96,6 +112,10 @@ Jede Waffe bekommt ihren eigenen Look. Bei fünf Waffen wählst du außerdem zwi
 
 **Übers Internet:** Der Gastgeber tippt in der Lobby auf **Internet öffnen** und verschickt den 15-stelligen Code. Die anderen geben ihn unter **Netzwerkspiel** ein. Der Router muss dafür UPnP erlauben.
 
+**Zwischen den Runden** stimmen alle über die nächste Arena ab, nach 20 Sekunden geht es von selbst weiter. Wer nur zusehen will, stellt in der Lobby **Nur zuschauen** ein.
+
+**Fällt der Gastgeber aus,** übernimmt im WLAN ein Mitspieler die Lobby mit denselben Regeln, sofern noch mindestens zwei Leute da sind. Das laufende Match endet dabei. Über das Internet geht das nicht, dort braucht es einen neuen Einladungscode.
+
 Alle brauchen dieselbe Version des Spiels.
 
 <p align="center"><img src="docs/lobby.jpg" alt="Lobby mit Chat und Spieleinstellungen" width="85%"></p>
@@ -117,6 +137,8 @@ python tools/klang.py QUELLORDNER                            # Geräusche und Mu
 tools/build.sh 0.3.0                                         # Windows-ZIP, Linux-ZIP und Android-APK nach build/ bauen
 godot --headless --fixed-fps 60 --path . -- --test=all       # Automatisierte Unit-, Regel-, Deathmatch- & Gun-Game-Tests
 tests/zuzweit.sh                                             # Netzwerkspiel mit zwei Programmen auf einem Rechner
+tests/net_modes.sh                                           # Infektion, Kontrollzone und Survival zu zweit
+tests/net_host.sh                                            # Drei Programme: Zuschauer, Teams und Wechsel des Gastgebers
 ```
 
 </details>

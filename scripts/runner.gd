@@ -10,7 +10,7 @@ const GRIP := Vector3(0, -0.1, 0)  # Griffmitte aller Waffenmodelle, die Klinge 
 const BLADE_GRIP := Vector3(0, 0, 0.1)
 const BODY_LAYER := 2  # Sticker kleben nur auf Figuren, nicht auf dem Boden daneben
 ## Je Skin: Texturvorlage und Kopf
-const LOOKS := [["federal", 1], ["federal", 3], ["military", 2], ["evil", 1], ["military", 3], ["evil", 2]]
+const LOOKS := [["federal", 1], ["federal", 3], ["military", 2], ["evil", 1], ["military", 3], ["evil", 2], ["federal", 2], ["evil", 3]]
 
 static var _mats := {}
 var legs: LegTurn
@@ -86,9 +86,16 @@ func _setup(skin: int) -> void:
 	_play("idle", 1.0)
 
 
-static func _material(skin: int) -> StandardMaterial3D:
-	if _mats.has(skin):
-		return _mats[skin]
+## Teamfarbe statt der eigenen Leuchtfarbe
+func tint(skin: int, col: Color) -> void:
+	for m in _meshes:
+		m.material_override = _material(skin, col)
+
+
+static func _material(skin: int, team := Color.TRANSPARENT) -> StandardMaterial3D:
+	var key := [skin, team]
+	if _mats.has(key):
+		return _mats[key]
 	var base := "res://assets/textures/runner_" + str(LOOKS[skin][0])
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load("res://assets/textures/runner_skin_%d.jpg" % skin)
@@ -104,10 +111,10 @@ static func _material(skin: int) -> StandardMaterial3D:
 	m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 	m.emission_enabled = true
 	m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-	m.emission = Data.SKINS[skin].visor
+	m.emission = team if team.a > 0.0 else Data.SKINS[skin].visor
 	m.emission_texture = load(base + "_glow.jpg")
-	m.emission_energy_multiplier = 2.6
-	_mats[skin] = m
+	m.emission_energy_multiplier = 2.6 if team.a <= 0.0 else 4.2
+	_mats[key] = m
 	return m
 
 

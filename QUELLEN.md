@@ -10,7 +10,7 @@
 
 ## Spielfiguren und Bewegungen: CC0
 
-- **Figur:** [Sci-fi soldier](https://opengameart.org/content/sci-fi-soldier) von Irondust (OpenGameArt). Texturen verkleinert und für die sechs Skins umgefärbt.
+- **Figur:** [Sci-fi soldier](https://opengameart.org/content/sci-fi-soldier) von Irondust (OpenGameArt). Texturen verkleinert und für die acht Skins umgefärbt.
 - **Bewegungen:** [Universal Animation Library](https://opengameart.org/content/universal-animation-library) von [Quaternius](https://quaternius.com). Auf das Skelett der Figur übertragen, Arme an die Waffen angepasst (`tools/blender/figur_aufbereiten.py`).
 
 ## Klinge: CC0 (Mint)

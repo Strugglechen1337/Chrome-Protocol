@@ -3,8 +3,34 @@ class_name Data
 
 const MODES := {
 	"dm": "Deathmatch",
+	"oneshot": "One Shot",
+	"team": "Team Deathmatch",
+	"hill": "King of the Hill",
+	"infection": "Cyber Infection",
+	"survival": "Survival",
 	"gungame": "Gun Game",
 }
+const MODE_TEXT := {
+	"dm": "Jeder gegen jeden. Wer das Kill-Limit erreicht, gewinnt.",
+	"oneshot": "Jeder Treffer ist tödlich.",
+	"team": "Cyan gegen Magenta, die Abschüsse des Teams zählen zusammen.",
+	"hill": "Halte die leuchtende Zone allein. 60 Sekunden gewinnen.",
+	"infection": "Ein Infizierter jagt mit der Klinge, wer fällt, wechselt die Seite.",
+	"survival": "Alle gemeinsam gegen immer stärkere Wellen. Jede fünfte bringt einen Boss.",
+	"gungame": "Jeder Abschuss bringt die nächste Waffe, die Klinge entscheidet.",
+}
+
+
+## Modi, in denen man seine Waffen frei wechselt und Rail-V8 und Hydra-RL aufsammelt
+static func free_arms(mode: String) -> bool:
+	return mode in ["dm", "oneshot", "team", "hill", "infection", "survival"]
+
+
+## Bots tragen nur Skins, die jeder hat; Prestige bleibt verdient
+static func bot_skin() -> int:
+	var free := range(SKINS.size()).filter(func(i: int) -> bool: return not SKINS[i].has("prestige"))
+	return free.pick_random()
+
 
 const DURATIONS := {
 	3: "3 Min.",
@@ -76,6 +102,15 @@ const ARENAS: Array[Dictionary] = [
 		"light": Color("ffa070"), "light_energy": 1.9, "light_rot": Vector3(-22, 147, 0),
 		"skyline": 72.0,
 	},
+	{
+		"id": "fabrik",
+		"name": "Neon-Fabrik",
+		"desc": "Stahlwerk mit Glutrinnen, Pressen und Galerien rund um einen Reaktor.",
+		"accent": Color("00e5ff"),
+		"accent2": Color("ff992a"),
+		"sky": "innen",
+		"fog": Color("2c2a30"), "fog_density": 0.006, "ambient": 2.1,
+	},
 ]
 
 const SKINS: Array[Dictionary] = [
@@ -85,6 +120,8 @@ const SKINS: Array[Dictionary] = [
 	{"name": "Volt Hacker", "crew": "Ghost Ops", "body": Color("122623"), "armor": Color("204740"), "visor": Color("33ff99"), "trim": Color("00e68a")},
 	{"name": "Crimson Proxy", "crew": "Ex-Konzern", "body": Color("261217"), "armor": Color("4a1e28"), "visor": Color("ff3b3b"), "trim": Color("ff6644")},
 	{"name": "Ultraviolet", "crew": "Syndikat", "body": Color("181430"), "armor": Color("2f2559"), "visor": Color("a855ff"), "trim": Color("00f0ff")},
+	{"name": "Prestige Chrome", "crew": "Prestige 1", "prestige": 1, "body": Color("252c34"), "armor": Color("d5e0ec"), "visor": Color("60f5ff"), "trim": Color("f9ffff")},
+	{"name": "Prestige Nova", "crew": "Prestige 2", "prestige": 2, "body": Color("2b1820"), "armor": Color("a97521"), "visor": Color("ffed85"), "trim": Color("ffab2e")},
 ]
 
 ## 9 Cyberpunk-Waffen: dienen gleichzeitig als komplette 9-Stufen-Leiter für Gun Game

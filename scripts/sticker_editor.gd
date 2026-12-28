@@ -46,7 +46,7 @@ func open(m: Node) -> void:
 		b.tooltip_text = st.name
 		b.pressed.connect(_choose.bind(i))
 		b.focus_entered.connect(func() -> void: Sfx.ui("ui_tick", -14.0))
-		if int(st.level) > Profile.level():
+		if int(st.level) > Profile.access_level():
 			b.add_theme_color_override("icon_normal_color", Color(0.3, 0.35, 0.42, 0.6))
 			for s in ["icon_hover_color", "icon_focus_color", "icon_pressed_color"]:
 				b.add_theme_color_override(s, Color(0.4, 0.46, 0.55, 0.7))
@@ -107,7 +107,7 @@ func _tell() -> void:
 
 func _choose(i: int, quiet := false) -> void:
 	var st: Dictionary = Profile.STICKERS[i]
-	if int(st.level) > Profile.level():
+	if int(st.level) > Profile.access_level():
 		_note.text = "%s gibt es ab Stufe %d." % [st.name, st.level]
 		Sfx.ui("ui_tick")
 		return

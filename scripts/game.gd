@@ -1,6 +1,6 @@
 extends Node3D
 ## Match-Engine für Chrome Protocol: Host-authoritativer Netzwerk-Multiplayer,
-## Deathmatch & Gun Game, Hitscan & Projektile, Neon-Tracer, Pickups und KI-Bots.
+## sieben Spielmodi, Hitscan & Projektile, Neon-Tracer, Pickups, Arena-Ereignisse und KI-Bots.
 
 signal ended(result: Dictionary)
 signal kill_event(killer: String, victim: String, weapon: String)
@@ -14,6 +14,9 @@ const HEAD := 1
 const SHIELD := 2
 const BROKEN := 4
 const DIED := 8
+const HILL_RADIUS := 4.0
+const HILL_GOAL := 60.0  # Sekunden allein in der Zone
+const HILL_MOVE := 30.0
 ## Hülsen: Länge in Metern, Farbe
 const SHELLS := {"pistol": 0.016, "smg": 0.016, "shotgun": 0.034, "rifle": 0.024, "sniper": 0.044}
 
@@ -42,6 +45,20 @@ var _over := false
 var _was_ads := false
 var _ads_snap_t := 0.0
 var _aim_friction := 1.0
+var survival_wave := 1
+var _survival_delay := 2.0
+var hill_pos := Vector3.ZERO
+var hill_time := 30.0
+var hill_index := 0
+var hill_marker: Node3D
+var killcam: KillCam
+var watch: WatchCam
+var event := ""  # laufendes Arena-Ereignis: "dark", "gravity"
+var event_t := 0.0
+var _event_wait := 0.0
+var _events := true
+var _board_t := 0.0
+var _round := 0
 
 
 func _ready() -> void:
@@ -59,17 +76,40 @@ func start(cfg: Dictionary) -> void:
 	time_left = float(int(cfg.get("minutes", 5)) * 60)
 	kill_limit = int(cfg.get("kill_limit", 15))
 	_sync_t = 0.0
+	survival_wave = 1
+	_survival_delay = 2.0
+	_events = bool(cfg.get("events", true)) and mode != "range"
+	_event_wait = randf_range(40.0, 60.0)
+	_board_t = 0.0
 
 	arena = Arena.new()
 	add_child(arena)
 	arena.build(arena_idx, mode)
+	if mode == "hill":
+		hill_index = 0
+		hill_time = HILL_MOVE
+		_build_hill()
+		_move_hill(arena.pickups[0].pos if not arena.pickups.is_empty() else Vector3.ZERO, true)
 	fx = Fx.new()
 	add_child(fx)
+	if mode != "range":
+		killcam = KillCam.new()
+		killcam.game = self
+		add_child(killcam)
 
 	var my_peer := Net.my_id()
 	var roster: Array = cfg.get("roster", [])
+	var sides := [0, 0]
 	for i in roster.size():
-		_spawn_fighter(roster[i], int(roster[i].peer) == my_peer, i)
+		var place := i
+		if mode in ["team", "survival"]:
+			# Jede Seite startet auf ihrer Hälfte der Startplätze
+			var side := clampi(int(roster[i].get("team", 0)), 0, 1)
+			place = sides[side] + side * (arena.spawns.size() / 2)
+			sides[side] += 1
+		_spawn_fighter(roster[i], int(roster[i].peer) == my_peer, place)
+	if mode == "survival" and Net.is_host():
+		_send_wave()
 
 	if Net.online:
 		Net.patience(false)
@@ -107,9 +147,17 @@ func _add_late_fighter(entry: Dictionary) -> void:
 
 
 func stop() -> void:
+	_round += 1
 	active = false
 	paused = false
 	_over = false
+	Engine.time_scale = 1.0
+	Fighter.low_gravity = false
+	event = ""
+	event_t = 0.0
+	killcam = null
+	watch = null
+	hill_marker = null
 	local_fighter = null
 	fighters.clear()
 	by_fid.clear()
@@ -161,9 +209,29 @@ func me() -> Fighter:
 	return local_fighter
 
 
+## Wem gerade zugeschaut wird: als Zuschauer immer, im Survival bis zur nächsten Welle
+func watched() -> Fighter:
+	return watch.target if is_instance_valid(watch) and is_instance_valid(watch.target) else null
+
+
+## Meldung groß ins Bild, bei allen
+func announce(title: String, sub: String, col: Color) -> void:
+	banner_event.emit(title, sub, col)
+	if Net.online and Net.is_host():
+		_rpc_announce.rpc(title, sub, col)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_announce(title: String, sub: String, col: Color) -> void:
+	if active:
+		banner_event.emit(title, sub, col)
+
+
 func ranked_fighters() -> Array[Fighter]:
 	var list := fighters.duplicate()
 	list.sort_custom(func(a: Fighter, b: Fighter) -> bool:
+		if mode == "hill" and int(a.hill_score) != int(b.hill_score):
+			return a.hill_score > b.hill_score
 		if mode == "gungame" and a.gg_tier != b.gg_tier:
 			return a.gg_tier > b.gg_tier
 		if a.kills != b.kills:
@@ -175,6 +243,7 @@ func ranked_fighters() -> Array[Fighter]:
 func _process(dt: float) -> void:
 	if not active or _over or (paused and not Net.online):
 		return
+	_step_views(dt)
 	if is_instance_valid(local_fighter):
 		if controls and not paused and local_fighter.alive:
 			# Ziel-Verlangsamung (Friction) vor dem Lesen des rechten Sticks berechnen
@@ -189,7 +258,7 @@ func _process(dt: float) -> void:
 				_apply_aim_assist(local_fighter, target, dt)
 			local_fighter._apply_rotations()
 		local_fighter.update_local_visuals(dt)
-		Fighter.hide_names = local_fighter.scoped()
+		Fighter.hide_names = local_fighter.scoped() or (killcam and killcam.active)
 		if not local_fighter.alive:
 			_streak = 0
 
@@ -200,7 +269,12 @@ func _physics_process(dt: float) -> void:
 
 	# Local player movement & action inputs (camera look runs at full display Hz in _process)
 	var local_cmd := {}
-	if is_instance_valid(local_fighter) and controls and not paused:
+	if killcam:
+		killcam.record(dt)
+	if is_instance_valid(watch) and controls and not paused:
+		local_cmd = controls.read_frame(dt, 1.0, false)
+		watch.input(local_cmd)
+	elif is_instance_valid(local_fighter) and controls and not paused:
 		local_cmd = controls.read_frame(dt, local_fighter.look_scale(), false)
 		var now_ads := bool(local_cmd.ads)
 		if now_ads and not _was_ads and controls.device == "pad" and Controls.aim_assist_level > 0:
@@ -214,7 +288,7 @@ func _physics_process(dt: float) -> void:
 			if z != local_fighter.zoom:
 				local_fighter.zoom = z
 				Sfx.play("zoom", -8.0)
-		elif mode in ["dm", "range"]:
+		elif (Data.free_arms(mode) or mode == "range"):
 			if int(local_cmd.weapon_direct) >= 0 and int(local_cmd.weapon_direct) in local_fighter.unlocked_weapons:
 				local_fighter.set_weapon(int(local_cmd.weapon_direct))
 			elif int(local_cmd.weapon_step) != 0:
@@ -236,7 +310,7 @@ func _find_aim_target(f: Fighter) -> Fighter:
 	var cone_deg := (5.8 if Controls.aim_assist_level == 1 else 7.2) * zoomed
 	var best_dot := cos(deg_to_rad(cone_deg))
 	for other in fighters:
-		if other == f or not other.alive:
+		if other == f or not other.alive or f.friend(other):
 			continue
 		var to := (other.eye_pos() - Vector3(0, 0.32, 0)) - eye
 		var dist := to.length()
@@ -290,13 +364,50 @@ func _clear_line(from: Vector3, to: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1)).is_empty()
 
 
+## Kill-Kamera und Zuschauerkamera laufen im Bildtakt
+func _step_views(dt: float) -> void:
+	if killcam:
+		killcam.step(dt)
+	var out := not is_instance_valid(local_fighter)
+	if not out and mode == "survival" and not local_fighter.alive and local_fighter.respawn_t <= 0.0:
+		out = not (killcam and killcam.active)
+	if out and not is_instance_valid(watch):
+		watch = WatchCam.new()
+		watch.game = self
+		add_child(watch)
+	elif not out and is_instance_valid(watch):
+		watch.queue_free()
+		watch = null
+		local_fighter.cam.make_current()
+	if is_instance_valid(watch):
+		watch.step(dt)
+	if is_instance_valid(hill_marker):
+		_paint_hill()
+	if event_t > 0.0:
+		_step_event(dt)
+
+
 func _host_step(dt: float, local_cmd: Dictionary) -> void:
-	if mode != "range":
+	if _events:
+		_event_wait -= dt
+		if _event_wait <= 0.0:
+			_event_wait = randf_range(50.0, 75.0)
+			var kinds := ["dark", "supply"] if arena.deadly else ["dark", "supply", "gravity"]
+			start_event(kinds.pick_random())
+	if mode not in ["range", "survival"]:
 		time_left = maxf(0.0, time_left - dt)
 		if time_left <= 0.0:
 			_finish_match()
 			return
 
+	if mode == "survival":
+		_step_survival(dt)
+		if _over:
+			return
+	if mode == "hill":
+		_step_hill(dt)
+		if _over:
+			return
 	var space := get_world_3d().direct_space_state
 	# Step pickups respawn
 	for p in arena.pickups:
@@ -310,6 +421,8 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 	for f in fighters:
 		if not f.alive:
 			f.respawn_t -= dt
+			if mode == "survival":
+				continue  # Zurück geht es erst mit der nächsten Welle
 			if f.respawn_t <= 0.0:
 				var sp := _pick_spawn(f)
 				f.spawn_at(sp.pos, sp.yaw)
@@ -331,7 +444,7 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 				want_dash = bool(local_cmd.dash)
 				want_reload = bool(local_cmd.reload)
 		elif f.is_bot:
-			var bcmd := f.think_bot(dt, arena, fighters, mode, space)
+			var bcmd := f.think_bot(dt, arena, fighters, mode, space, hill_pos if mode == "hill" else Vector3.INF)
 			mv = bcmd.move
 			want_fire = bool(bcmd.fire)
 			want_jump = bool(bcmd.jump)
@@ -342,7 +455,7 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 			f.yaw = float(f.remote_input.yaw)
 			f.pitch = float(f.remote_input.pitch)
 			f.ads = bool(f.remote_input.ads)
-			if mode == "dm" and int(f.remote_input.weapon) in f.unlocked_weapons:
+			if Data.free_arms(mode) and int(f.remote_input.weapon) in f.unlocked_weapons:
 				f.set_weapon(int(f.remote_input.weapon))
 			want_fire = bool(f.remote_input.fire)
 			want_jump = bool(f.remote_input.jump)
@@ -396,8 +509,39 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 			_sync_t = 1.0 / 30.0
 			var pack: Array = []
 			for f in fighters:
-				pack.append([f.fid, f.global_position, f.yaw, f.pitch, f.hp, f.shield, f.alive, f.weapon_idx, f.kills, f.deaths, f.gg_tier, f.ammo[f.weapon_idx], f.reload_t, f.respawn_t])
+				pack.append([f.fid, f.global_position, f.yaw, f.pitch, f.hp, f.shield, int(f.alive) | int(f.infected) << 1 | int(f.boss) << 2, f.weapon_idx, f.ammo[f.weapon_idx], f.reload_t, f.respawn_t])
 			_rpc_snapshot.rpc(time_left, pack)
+		_board_t -= dt
+		if _board_t <= 0.0:
+			# Der Punktestand ändert sich selten und geht deshalb getrennt und seltener raus
+			_board_t = 0.2
+			_rpc_board.rpc(_board(), hill_pos, hill_time, survival_wave)
+
+
+func _board() -> Array:
+	var rows := []
+	for f in fighters:
+		f.ping_ms = -1 if f.peer == 0 else (0 if f.peer == 1 else int(Net.pings.get(f.peer, -1)))
+		rows.append([f.fid, f.kills, f.deaths, f.gg_tier, f.ping_ms, f.hill_score])
+	return rows
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_board(rows: Array, zone: Vector3, zone_time: float, wave: int) -> void:
+	if not active:
+		return
+	survival_wave = wave
+	hill_time = zone_time
+	if mode == "hill" and not zone.is_equal_approx(hill_pos):
+		_move_hill(zone)
+	for r: Array in rows:
+		var f: Fighter = by_fid.get(int(r[0]), null)
+		if f:
+			f.kills = int(r[1])
+			f.deaths = int(r[2])
+			f.gg_tier = int(r[3])
+			f.ping_ms = int(r[4])
+			f.hill_score = float(r[5])
 
 
 func _client_step(dt: float, local_cmd: Dictionary) -> void:
@@ -472,22 +616,23 @@ func _rpc_snapshot(t_left: float, pack: Array) -> void:
 			f.net_pitch = float(item[3])
 		f.hp = float(item[4])
 		f.shield = float(item[5])
-		f.alive = bool(item[6])
+		f.alive = bool(int(item[6]) & 1)
 		f.visible = f.alive
+		if int(item[6]) & 2:
+			_infect(f)
+		f.set_boss(bool(int(item[6]) & 4))
 		if int(item[7]) != f.weapon_idx and (not f.is_local or mode == "gungame"):
 			f.set_weapon(int(item[7]))
-		f.kills = int(item[8])
-		f.deaths = int(item[9])
-		f.gg_tier = int(item[10])
 		if f.is_local:
-			f.respawn_t = float(item[13])
+			f.respawn_t = float(item[10])
 			if int(item[7]) == f.weapon_idx:
-				f.ammo[f.weapon_idx] = int(item[11])
-				f.reload_t = float(item[12])
+				f.ammo[f.weapon_idx] = int(item[8])
+				f.reload_t = float(item[9])
 
 
 func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
 	var w := shooter.weapon()
+	shooter.shots += 1
 	shooter.fire_cd = float(w.fire_rate)
 	if w.id != "blade":
 		shooter.ammo[shooter.weapon_idx] = maxi(0, shooter.ammo[shooter.weapon_idx] - 1)
@@ -534,6 +679,8 @@ func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
 	_play_shot_fx(shooter.fid, shooter.weapon_idx, tracers)
 	if Net.online:
 		_rpc_shot_fx.rpc(shooter.fid, shooter.weapon_idx, tracers)
+	if hits.keys().any(func(v: Fighter) -> bool: return _can_damage(v, shooter)):
+		shooter.hit_shots += 1
 	for victim: Fighter in hits:
 		_damage_fighter(victim, shooter, hits[victim][0], str(w.name), hits[victim][1], hits[victim][2])
 
@@ -600,6 +747,8 @@ func _spawn_projectile_fx(pid: int, owner_fid: int, wep_idx: int, pos: Vector3, 
 		lamp.omni_range = 5.0
 		node.add_child(lamp)
 	add_child(node)
+	if killcam:
+		killcam.bolt(pid, owner_fid, wep_idx)
 	node.look_at_from_position(from, from + dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
 	node.reset_physics_interpolation()
 	_projectiles.append({
@@ -663,16 +812,29 @@ func _step_projectiles(dt: float, space: PhysicsDirectSpaceState3D, host: bool) 
 func _burst(p: Dictionary, impact: Vector3, hit: Dictionary, owner: Fighter) -> void:
 	var w: Dictionary = owner.arsenal[int(p.weapon)] if owner else Data.WEAPONS[int(p.weapon)]
 	_explode_fx(impact, w.color, float(w.splash))
+	if killcam:
+		killcam.boom(int(p.id), impact)
 	if Net.online:
 		_rpc_explode_fx.rpc(impact, int(p.weapon), int(p.id))
 	if not owner:
 		return
 	var radius := float(w.splash)
 	var direct: Fighter = hit.collider if not hit.is_empty() and hit.collider is Fighter else null
+	var center: Vector3 = impact + hit.normal * 0.12 if not hit.is_empty() else impact
+	var hit_enemy := direct != null and direct != owner and _can_damage(direct, owner)
+	if not hit_enemy:
+		for f in fighters:
+			if f == owner or f == direct or not _can_damage(f, owner):
+				continue
+			var body := f.body_point(center)
+			if body.distance_to(center) <= radius and (_clear_line(center, body) or _clear_line(center, f.eye_pos())):
+				hit_enemy = true
+				break
+	if hit_enemy:
+		owner.hit_shots += 1
 	if direct:
 		_damage_fighter(direct, owner, float(w.damage), str(w.name), false, impact)
 	# Etwas vor der Wand messen, damit die Explosion nicht im Hindernis steckt
-	var center: Vector3 = impact + hit.normal * 0.12 if not hit.is_empty() else impact
 	for f in fighters:
 		if not f.alive or f == direct:
 			continue
@@ -685,9 +847,28 @@ func _burst(p: Dictionary, impact: Vector3, hit: Dictionary, owner: Fighter) -> 
 				_damage_fighter(f, owner, float(w.damage) * falloff * mult, str(w.name), false, f.body_point(center))
 
 
-func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name: String, head := false, pos := Vector3.INF) -> void:
+func _can_damage(victim: Fighter, attacker: Fighter) -> bool:
 	if not victim.alive or _over:
+		return false
+	return attacker == null or attacker == victim or not attacker.friend(victim)
+
+
+## Wechselt auf die Seite der Infizierten
+func _infect(f: Fighter) -> void:
+	if f.infected:
 		return
+	f.set_infected()
+	if f.is_local:
+		banner_event.emit("DU BIST INFIZIERT", "JAGE DIE LETZTEN RUNNER", Ui.MAGENTA)
+
+
+func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name: String, head := false, pos := Vector3.INF) -> void:
+	if not _can_damage(victim, attacker):
+		return
+	if mode == "survival" and attacker and attacker.team == 1:
+		amount *= 1.0 + 0.12 * float(survival_wave - 1)
+	if mode == "oneshot" and attacker and attacker != victim:
+		amount = Fighter.MAX_HP + Fighter.MAX_SHIELD + 1.0
 	var had_shield := victim.shield > 0.0
 	var died := victim.take_damage(amount)
 	if not pos.is_finite():
@@ -712,18 +893,31 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 		if victim.is_dummy:
 			victim.respawn_t = 1.4
 		var push := (victim.global_position - source).normalized()
-		_death_fx(victim, push, amount / 60.0)
+		var death_effect := attacker.effect if attacker and attacker != victim else 0
+		var by := attacker.fid if attacker else victim.fid
+		_death_fx(victim, push, amount / 60.0, death_effect, by)
 		if Net.online:
-			_rpc_death_fx.rpc(victim.fid, push, amount / 60.0)
+			_rpc_death_fx.rpc(victim.fid, push, amount / 60.0, death_effect, by)
 		if attacker and attacker != victim:
 			attacker.kills += 1
+			for weapon: Dictionary in Data.WEAPONS:
+				if str(weapon.name) == wep_name:
+					attacker.weapon_kills[weapon.id] = int(attacker.weapon_kills.get(weapon.id, 0)) + 1
+					break
 			attacker.streak += 1
+			if mode == "infection" and attacker.infected and not victim.infected:
+				_infect(victim)
+			if attacker.streak in [5, 10, 15]:
+				announce("%s IST NICHT ZU STOPPEN" % attacker.pname.to_upper(), "%d ABSCHÜSSE IN FOLGE" % attacker.streak, Ui.AMBER)
 			_emit_kill(attacker.pname, victim.pname, wep_name)
 			if Net.online:
 				_rpc_kill_feed.rpc(attacker.pname, victim.pname, wep_name)
 
 			# Mode win & progression checks
-			if mode == "gungame":
+			if mode == "infection" and fighters.all(func(f: Fighter) -> bool: return f.infected):
+				_finish_match(attacker)
+				return
+			if mode == "gungame" and wep_name == str(Data.WEAPONS[attacker.gg_tier].name):
 				attacker.gg_tier += 1
 				if attacker.gg_tier >= Data.WEAPONS.size():
 					_finish_match(attacker)
@@ -735,7 +929,10 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 					banner_event.emit("WAFFEN-UPGRADE (%d/%d)" % [attacker.gg_tier + 1, Data.WEAPONS.size()], new_w.to_upper(), Ui.CYAN)
 				elif Net.online and attacker.peer > 1:
 					_rpc_gg_tier.rpc_id(attacker.peer, attacker.gg_tier)
-			elif mode == "dm" and attacker.kills >= kill_limit:
+			elif mode == "team" and team_score(attacker.team) >= kill_limit:
+				_finish_match(attacker)
+				return
+			elif mode in ["dm", "oneshot"] and attacker.kills >= kill_limit:
 				_finish_match(attacker)
 				return
 		else:
@@ -772,7 +969,7 @@ func _apply_pickup(f: Fighter, p: Dictionary) -> void:
 				f.shield = Fighter.MAX_SHIELD
 				used = true
 		"railgun", "rocket":
-			if mode == "dm":
+			if Data.free_arms(mode) and not (mode == "infection" and f.infected):
 				f.unlock_weapon(Data.index(str(p.kind)))
 				used = true
 	if not used:
@@ -905,6 +1102,8 @@ func _play_shot_fx(shooter_fid: int, wep_idx: int, tracers: Array) -> void:
 		return
 	var dir := ((tracers[0][0] as Vector3) - shooter.eye_pos()).normalized()
 	var from := _muzzle_fx(shooter, w, dir)
+	if killcam:
+		killcam.shot(shooter_fid, wep_idx, tracers.map(func(seg: Array) -> Vector3: return seg[0]))
 	var many := tracers.size() > 1
 	var force := clampf(float(w.recoil) * 14.0, 0.45, 1.9) * (0.5 if many else 1.0)
 	var beam: bool = w.id in ["sniper", "railgun"]
@@ -938,6 +1137,8 @@ func _rpc_explode_fx(pos: Vector3, wep_idx: int, pid: int) -> void:
 		return
 	var w: Dictionary = Data.WEAPONS[clampi(wep_idx, 0, Data.WEAPONS.size() - 1)]
 	_explode_fx(pos, w.color, float(w.splash))
+	if killcam:
+		killcam.boom(pid, pos)
 	for i in _projectiles.size():
 		if int(_projectiles[i].id) == pid:
 			if is_instance_valid(_projectiles[i].node):
@@ -947,18 +1148,24 @@ func _rpc_explode_fx(pos: Vector3, wep_idx: int, pid: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_death_fx(f_id: int, push: Vector3, force: float) -> void:
+func _rpc_death_fx(f_id: int, push: Vector3, force: float, effect: int, by: int) -> void:
 	var f: Fighter = by_fid.get(f_id, null)
 	if active and f:
-		_death_fx(f, push, force)
+		_death_fx(f, push, force, effect, by)
 
 
-func _death_fx(f: Fighter, push: Vector3, force: float) -> void:
+func _death_fx(f: Fighter, push: Vector3, force: float, effect := 0, by := -1) -> void:
+	if killcam and f.is_local and by != f.fid and by_fid.has(by):
+		killcam.arm(f, by_fid[by], push, force)
 	var at := f.global_position + Vector3(0, 1.1, 0)
 	var col: Color = Data.SKINS[f.skin_idx].visor
+	if effect == 1:
+		col = Color("38bfff")
+	elif effect == 2:
+		col = Color("ffc540")
 	_sound_at("death", at, f.is_local)
 	fx.fall(f, push, force)
-	fx.sparks(at, push + Vector3(0, 0.4, 0), col, 22, 8.0, 0.8, 0.7)
+	fx.sparks(at, push + Vector3(0, 0.4, 0), col, 22 if effect == 0 else 40, 8.0, 0.8, 0.7)
 	fx.sprite(2, at, col, 0.2, 1.3, 0.3, 1.5)
 	fx.light(at, col, 4.0, 6.0, 0.25)
 
@@ -990,7 +1197,7 @@ func _pick_spawn(for_fighter: Fighter) -> Dictionary:
 	for sp in arena.spawns:
 		var min_d := 999.0
 		for other in fighters:
-			if other != for_fighter and other.alive:
+			if other != for_fighter and other.alive and not for_fighter.friend(other):
 				min_d = minf(min_d, sp.pos.distance_to(other.global_position))
 		var score := min_d + randf_range(0.0, 4.0)
 		if score > best_min_d:
@@ -999,27 +1206,249 @@ func _pick_spawn(for_fighter: Fighter) -> Dictionary:
 	return best
 
 
+func _step_survival(dt: float) -> void:
+	if not fighters.any(func(f: Fighter) -> bool: return f.team == 0 and not f.is_bot and f.alive):
+		_finish_match()
+		return
+	if fighters.any(func(f: Fighter) -> bool: return f.team == 1 and f.alive):
+		_survival_delay = 2.0
+		return
+	_survival_delay -= dt
+	if _survival_delay <= 0.0:
+		survival_wave += 1
+		_survival_delay = 2.0
+		_send_wave()
+
+
+## Schickt die nächste Welle und holt ausgeschaltete Runner zurück
+func _send_wave() -> void:
+	var big := survival_wave % 5 == 0
+	var foes := fighters.filter(func(f: Fighter) -> bool: return f.team == 1)
+	for i in foes.size():
+		var f: Fighter = foes[i]
+		if i >= 2 + survival_wave:
+			# Bei vielen Gegnern wächst die Welle nach und nach
+			f.alive = false
+			f.visible = false
+			f.respawn_t = 0.0
+			continue
+		_revive(f)
+		f.hp *= 1.0 + 0.18 * float(survival_wave - 1)
+		f.set_boss(big and i == 0)
+		if f.boss:
+			f.hp *= 3.0
+	for f in fighters:
+		if f.team == 0 and survival_wave > 1:
+			if f.alive:
+				f.hp = minf(Fighter.MAX_HP, f.hp + 40.0)
+			else:
+				_revive(f)
+	announce("WELLE %d" % survival_wave, "EIN BOSS IST DABEI" if big else "HALTET ZUSAMMEN DURCH" if survival_wave == 1 else "VERSTÄRKUNG TRIFFT EIN", Ui.MAGENTA)
+
+
+func _revive(f: Fighter) -> void:
+	var sp := _pick_spawn(f)
+	f.spawn_at(sp.pos, sp.yaw)
+	if Net.online:
+		_rpc_respawn.rpc(f.fid, sp.pos, sp.yaw)
+
+
+func hill_holders() -> Array[Fighter]:
+	var out: Array[Fighter] = []
+	for f in fighters:
+		if f.alive and absf(f.global_position.y - hill_pos.y) < 2.5 and Vector2(f.global_position.x - hill_pos.x, f.global_position.z - hill_pos.z).length() < HILL_RADIUS:
+			out.append(f)
+	return out
+
+
+func _step_hill(dt: float) -> void:
+	hill_time -= dt
+	if hill_time <= 0.0 and not arena.pickups.is_empty():
+		hill_index = (hill_index + 1) % arena.pickups.size()
+		hill_time = HILL_MOVE
+		_move_hill(arena.pickups[hill_index].pos)
+	var inside := hill_holders()
+	if inside.size() == 1:
+		inside[0].hill_score += dt
+		if inside[0].hill_score >= HILL_GOAL:
+			_finish_match(inside[0])
+
+
+func _move_hill(to: Vector3, first := false) -> void:
+	if not first:
+		banner_event.emit("NEUE ZONE", "FOLGE DER MARKIERUNG", Ui.CYAN)
+	hill_pos = to
+	if is_instance_valid(hill_marker):
+		hill_marker.position = to
+
+
+func _build_hill() -> void:
+	hill_marker = Node3D.new()
+	add_child(hill_marker)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hill_marker.set_meta("mat", mat)
+	var ring := TorusMesh.new()
+	ring.inner_radius = HILL_RADIUS - 0.14
+	ring.outer_radius = HILL_RADIUS
+	ring.rings = 48
+	var wall := CylinderMesh.new()
+	wall.top_radius = HILL_RADIUS
+	wall.bottom_radius = HILL_RADIUS
+	wall.height = 2.6
+	wall.cap_top = false
+	wall.cap_bottom = false
+	wall.radial_segments = 48
+	for m: Array in [[ring, 0.08, 1.0], [wall, 1.3, 0.09]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = m[0]
+		mi.position.y = m[1]
+		mi.material_override = mat if m[2] == 1.0 else mat.duplicate()
+		mi.set_meta("part", m[2])
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hill_marker.add_child(mi)
+
+
+## Blau frei, grün meine, gelb umkämpft, magenta gehalten von jemand anderem
+func hill_color() -> Color:
+	var inside := hill_holders()
+	if inside.is_empty():
+		return Ui.CYAN
+	if inside.size() > 1:
+		return Ui.AMBER
+	return Ui.GREEN if inside[0] == local_fighter else Ui.MAGENTA
+
+
+func _paint_hill() -> void:
+	var col := hill_color()
+	for mi: MeshInstance3D in hill_marker.get_children():
+		mi.material_override.albedo_color = Color(col, float(mi.get_meta("part")))
+
+
+# --- Arena-Ereignisse ------------------------------------------------------------
+
+func start_event(kind: String) -> void:
+	_on_event(kind)
+	if Net.online:
+		_rpc_event.rpc(kind)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_event(kind: String) -> void:
+	if active:
+		_on_event(kind)
+
+
+func _on_event(kind: String) -> void:
+	_end_event()
+	Sfx.play("levelup", -8.0, 0.0)
+	match kind:
+		"dark":
+			event = kind
+			event_t = 12.0
+			banner_event.emit("STROMAUSFALL", "RADAR OHNE SIGNAL", Ui.AMBER)
+		"gravity":
+			event = kind
+			event_t = 14.0
+			Fighter.low_gravity = true
+			banner_event.emit("WENIG SCHWERKRAFT", "SPRINGE HÖHER UND WEITER", Ui.CYAN)
+		"supply":
+			banner_event.emit("NACHSCHUB", "ALLE PICKUPS SIND WIEDER DA", Ui.GREEN)
+			if Net.is_host():
+				for p in arena.pickups:
+					if not p.active:
+						p.active = true
+						if Net.online:
+							_rpc_pickup_state.rpc(p.id, true)
+
+
+func _step_event(dt: float) -> void:
+	event_t -= dt
+	if event == "dark" and arena:
+		# Kurz flackern, dann dunkel, am Ende springt das Licht wieder an
+		var since := 12.0 - event_t
+		var k := clampf(event_t / 0.5, 0.0, 1.0)
+		if since < 0.9:
+			k = 1.0 if fmod(since, 0.3) < 0.16 else 0.25
+		arena.set_dark(k)
+	if event_t <= 0.0:
+		_end_event()
+
+
+func _end_event() -> void:
+	if event == "dark" and arena:
+		arena.set_dark(0.0)
+	Fighter.low_gravity = false
+	event = ""
+	event_t = 0.0
+
+
+func team_score(team: int) -> int:
+	var score := 0
+	for f in fighters:
+		if f.team == team:
+			score += f.kills
+	return score
+
+
 func _finish_match(forced_winner: Fighter = null) -> void:
 	if _over:
 		return
 	_over = true
 	var ranked := ranked_fighters()
 	var winner: Fighter = forced_winner if forced_winner else (ranked[0] if not ranked.is_empty() else null)
+	if mode == "infection" and not forced_winner:
+		winner = null
+		for candidate in ranked:
+			if not candidate.infected:
+				winner = candidate
+				break
+	if mode == "team" and not forced_winner:
+		winner = null
+		var a := team_score(0)
+		var b := team_score(1)
+		if a != b:
+			for candidate in ranked:
+				if candidate.team == (0 if a > b else 1):
+					winner = candidate
+					break
+	if mode == "survival":
+		winner = null
+	elif mode not in ["team", "infection"] and not forced_winner and ranked.size() > 1:
+		var first := ranked[0]
+		var second := ranked[1]
+		if first.kills == second.kills and first.deaths == second.deaths and (mode != "gungame" or first.gg_tier == second.gg_tier) and (mode != "hill" or int(first.hill_score) == int(second.hill_score)):
+			winner = null
 	var rows: Array[Dictionary] = []
 	for f in ranked:
 		rows.append({
 			"fid": f.fid,
+			"team": f.team,
+			"skin": f.skin_idx,
 			"name": f.pname,
 			"kills": f.kills,
+			"weapon_kills": f.weapon_kills,
+			"shots": f.shots,
+			"hit_shots": mini(f.shots, f.hit_shots),
 			"heads": f.heads,
+			"hill_score": int(f.hill_score),
+			"infected": f.infected,
 			"deaths": f.deaths,
 			"gg_tier": mini(f.gg_tier, Data.WEAPONS.size()),
 			"is_bot": f.is_bot,
 		})
 	var res := {
 		"mode": mode,
+		"wave": survival_wave,
 		"arena": arena_idx,
-		"winner": winner.pname if winner else "Unentschieden",
+		"winner": _winner_name(winner, forced_winner != null),
+		"winner_infected": (forced_winner != null) if mode == "infection" else false,
+		"winner_team": winner.team if winner and mode == "team" else -1,
+		"winner_fid": winner.fid if winner else -1,
+		"final": forced_winner != null,
 		"rows": rows,
 	}
 	if Net.online:
@@ -1033,11 +1462,31 @@ func _rpc_match_over(res: Dictionary) -> void:
 	_emit_over(res)
 
 
+func _winner_name(w: Fighter, by_kill: bool) -> String:
+	if w == null:
+		return "Unentschieden"
+	match mode:
+		"infection": return "Infizierte" if by_kill else "Runner"
+		"team": return "Team Cyan" if w.team == 0 else "Team Magenta"
+	return w.pname
+
+
 func _emit_over(res: Dictionary) -> void:
 	if not active:
 		return
 	_over = true
 	Net.in_match = false
+	if bool(res.get("final", false)) and DisplayServer.get_name() != "headless":
+		# Die Entscheidung läuft kurz in Zeitlupe aus
+		var this := _round
+		if killcam:
+			killcam.stop()
+		banner_event.emit("ENTSCHEIDUNG", str(res.winner).to_upper(), Ui.MAGENTA)
+		Engine.time_scale = 0.28
+		await get_tree().create_timer(1.5, true, false, true).timeout
+		if this != _round:
+			return
+		Engine.time_scale = 1.0
 	Sfx.play("win", -3.0, 0.0)
 	if controls:
 		controls.set_mouse_captured(false)

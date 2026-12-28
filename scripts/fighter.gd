@@ -15,11 +15,19 @@ const GRAVITY := 20.5
 const EYE_HEIGHT := 1.56
 
 static var hide_names := false  # Im Zielfernrohr zeigt die Optik die Namen
+static var low_gravity := false  # Arena-Ereignis
 
 var fid := 0
 var peer := 0
+var ping_ms := -1
 var pname := "Runner"
+var effect := 0
 var skin_idx := 0
+var rule := "dm"
+var team := 0  # Team-Modus: 0 Cyan, 1 Magenta. Survival: 0 Runner, 1 Gegner
+var infected := false
+var boss := false
+var replayed := false  # Die Kill-Kamera zeigt gerade eine Aufzeichnung dieser Figur
 var is_local := false
 var is_bot := false
 var alive := true:
@@ -32,10 +40,14 @@ var respawn_t := 0.0
 var hp := MAX_HP
 var shield := MAX_SHIELD
 var shield_delay := 0.0
+var shots := 0
+var hit_shots := 0
+var weapon_kills := {}
 var kills := 0
 var deaths := 0
 var streak := 0
 var heads := 0
+var hill_score := 0.0
 var gg_tier := 0  # 0..8 in Gun Game
 
 var yaw := 0.0
@@ -111,7 +123,10 @@ func setup(info: Dictionary, local: bool, mode: String, diff := 1) -> void:
 	peer = int(info.peer)
 	pname = str(info.name)
 	skin_idx = clampi(int(info.skin), 0, Data.SKINS.size() - 1)
+	effect = clampi(int(info.get("effect", 0)), 0, Profile.EFFECTS.size() - 1)
 	is_local = local
+	rule = mode
+	team = int(info.get("team", 0))
 	is_bot = peer == 0
 	is_dummy = bool(info.get("dummy", false))
 	_bot_diff = diff
@@ -146,6 +161,9 @@ func setup(info: Dictionary, local: bool, mode: String, diff := 1) -> void:
 	_build_collider()
 	_build_head_and_camera()
 	_build_avatar()
+	if mode == "infection" and bool(info.get("infected", false)):
+		set_infected()
+	recolor()
 	_rebuild_weapon_meshes()
 
 
@@ -193,6 +211,51 @@ func _build_avatar() -> void:
 		name_label.position = Vector3(0, 2.25, 0)
 		name_label.modulate = Data.SKINS[skin_idx].visor
 		add_child(name_label)
+
+
+## Gehört zur selben Seite: kein Schaden, keine Zielhilfe, kein Ziel für Bots
+func friend(o: Fighter) -> bool:
+	match rule:
+		"team", "survival": return team == o.team
+		"infection": return infected == o.infected
+	return false
+
+
+## Farbe der eigenen Seite, durchsichtig in Modi ohne Seiten
+func side_color() -> Color:
+	match rule:
+		"team", "survival": return Ui.CYAN if team == 0 else Ui.MAGENTA
+		"infection": return Ui.MAGENTA if infected else Ui.CYAN
+	return Color.TRANSPARENT
+
+
+func recolor() -> void:
+	var col := side_color()
+	if col.a <= 0.0 or is_local:
+		return
+	if is_instance_valid(name_label):
+		name_label.modulate = col
+	if is_instance_valid(body_mesh):
+		body_mesh.tint(skin_idx, col)
+
+
+## Bossgegner tragen ein weithin sichtbares Glühen
+func set_boss(on: bool) -> void:
+	if boss == on:
+		return
+	boss = on
+	var glow := get_node_or_null("BossGlow")
+	if glow:
+		glow.queue_free()
+		glow.name = "Weg"
+	if on:
+		var l := OmniLight3D.new()
+		l.name = "BossGlow"
+		l.light_color = Ui.MAGENTA
+		l.light_energy = 5.0
+		l.omni_range = 6.0
+		l.position.y = 1.4
+		add_child(l)
 
 
 func _rebuild_weapon_meshes() -> void:
@@ -247,6 +310,16 @@ func spawn_at(pos: Vector3, look_yaw: float) -> void:
 	_apply_rotations()
 	_rebuild_weapon_meshes()
 	reset_physics_interpolation()
+
+
+func set_infected() -> void:
+	if infected:
+		return
+	infected = true
+	var blade := Data.index("blade")
+	unlocked_weapons = [blade]
+	set_weapon(blade)
+	recolor()
 
 
 func set_weapon(idx: int) -> void:
@@ -395,7 +468,8 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 		coyote_t = 0.12
 	else:
 		coyote_t = maxf(0.0, coyote_t - dt)
-		velocity.y -= GRAVITY * dt
+		# Sprungfelder schleudern weiter wie gewohnt, sonst flöge man bei wenig Schwerkraft aus der Arena
+		velocity.y -= GRAVITY * (0.5 if low_gravity and velocity.y < JUMP_SPEED else 1.0) * dt
 
 	# Automatisches leichtes Sprinten bei Vorwärtsbewegung außerhalb von ADS & Schießen
 	var wants_sprint := move_in.y < -0.78 and absf(move_in.x) < 0.45 and not ads and fire_cd <= 0.0 and reload_t <= 0.0 and is_on_floor()
@@ -553,12 +627,12 @@ func update_remote_visuals(dt: float) -> void:
 	_animate(dt)
 	if is_instance_valid(name_label):
 		name_label.visible = alive and not hide_names
-		name_label.text = "%s  [%d]" % [pname, ceili(hp + shield)]
+		name_label.text = "%s%s  [%d]" % ["BOSS · " if boss else "", pname, ceili(hp + shield)]
 
 
 ## Bewegung aus der sichtbaren Position ableiten, das passt für Bots, Gastgeber und Mitspieler gleich.
 func _animate(dt: float) -> void:
-	if not alive or not is_instance_valid(body_mesh) or dt <= 0.0:
+	if not alive or replayed or not is_instance_valid(body_mesh) or dt <= 0.0:
 		return
 	var v := (global_position - _seen_pos) / dt if _seen_pos.is_finite() else Vector3.ZERO
 	_seen_pos = global_position
@@ -616,7 +690,7 @@ func _ground(space: PhysicsDirectSpaceState3D, ahead: Vector3) -> bool:
 
 
 ## Host-seitige KI für Cyberpunk-Bots in Deathmatch und Gun Game.
-func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: PhysicsDirectSpaceState3D) -> Dictionary:
+func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: PhysicsDirectSpaceState3D, hill_goal := Vector3.INF) -> Dictionary:
 	var cmd := {"move": Vector2.ZERO, "fire": false, "jump": false, "dash": false, "reload": false}
 	if not alive:
 		return cmd
@@ -650,7 +724,7 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 	var best_d := 999.0
 	var my_eye := eye_pos()
 	for other: Fighter in fighters:
-		if other == self or not other.alive:
+		if other == self or not other.alive or friend(other):
 			continue
 		var d := global_position.distance_to(other.global_position)
 		if d < best_d and d < 46.0:
@@ -667,12 +741,12 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 		cmd.reload = true
 
 	# In Deathmatch switch to strong weapon based on distance
-	if mode == "dm" and target and randf() < dt * 1.5:
+	if Data.free_arms(mode) and target and randf() < dt * 1.5:
 		if best_d < 9.0 and 2 in unlocked_weapons:
 			set_weapon(2)
 		elif best_d > 24.0 and Data.index("railgun") in unlocked_weapons:
 			set_weapon(Data.index("railgun"))
-		elif best_d > 26.0 and randf() < 0.4:
+		elif best_d > 26.0 and Data.index("sniper") in unlocked_weapons and randf() < 0.4:
 			set_weapon(Data.index("sniper"))
 		elif 4 in unlocked_weapons and randf() < 0.35:
 			set_weapon(4)
@@ -705,8 +779,8 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 	else:
 		# Streife: Medipack bei wenig Leben, sonst dorthin, wo zuletzt jemand zu sehen war, sonst irgendwohin
 		if _bot_repath <= 0.0 or (_leg >= _path.size() and not _path.is_empty()):
-			var goal := Vector3.ZERO
-			if hp < 55.0:
+			var goal := hill_goal if mode == "hill" and hill_goal.is_finite() else Vector3.ZERO
+			if goal == Vector3.ZERO and hp < 55.0:
 				for p in arena.pickups:
 					if p.active and p.kind == "health" and (goal == Vector3.ZERO or global_position.distance_to(p.pos) < global_position.distance_to(goal)):
 						goal = p.pos

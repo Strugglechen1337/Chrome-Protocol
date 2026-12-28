@@ -290,14 +290,24 @@ func fall(f: Fighter, from: Vector3, force: float) -> void:
 	if _off or not is_instance_valid(f.body_mesh):
 		return
 	var r := Runner.create(f.skin_idx, f.stickers)
-	add_child(r)
-	r.global_transform = Transform3D(Basis(Vector3.UP, f.yaw), f.global_position)
 	r.hold(f.weapon(), f.loadout.get(f.weapon().id, {}))
+	if f.side_color().a > 0.0:
+		r.tint(f.skin_idx, f.side_color())
+	topple(r, f.global_position, from, force, f)
+
+
+## Übernimmt eine fertige Figur und lässt sie umfallen
+func topple(r: Runner, at: Vector3, from: Vector3, force: float, f: Fighter) -> void:
+	if _off:
+		r.queue_free()
+		return
+	add_child(r)
+	r.global_transform = Transform3D(Basis(Vector3.UP, f.yaw), at)
 	r.move(Vector3.ZERO, true, 0.1)
 	var push := from
 	push.y = 0.0
 	push = push.normalized() if push.length() > 0.05 else Basis(Vector3.UP, f.yaw) * Vector3.FORWARD
-	_bodies.append({"node": r, "t": 0.0, "push": push, "force": clampf(force, 0.5, 2.0), "v": f.velocity.y, "yaw": f.yaw, "floor": _floor(f.global_position), "side": 1.0 if randf() < 0.5 else -1.0, "col": Data.SKINS[f.skin_idx].visor})
+	_bodies.append({"node": r, "t": 0.0, "push": push, "force": clampf(force, 0.5, 2.0), "v": f.velocity.y, "yaw": f.yaw, "floor": _floor(at), "side": 1.0 if randf() < 0.5 else -1.0, "col": Data.SKINS[f.skin_idx].visor})
 	r.hurt(Color.WHITE, -push, 1.0)
 	if _bodies.size() > 6:
 		_bodies.pop_front().node.queue_free()

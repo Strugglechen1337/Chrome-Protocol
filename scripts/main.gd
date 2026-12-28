@@ -565,7 +565,7 @@ func _home() -> void:
 	box.add_child(Ui.button("Einstellungen & Updates", _options))
 	box.add_child(Ui.button("Spiel beenden", _quit))
 	box.add_child(Ui.neon_bar(Color(Ui.CYAN, 0.3), 1.0))
-	box.add_child(Ui.label("Version %s  ·  Windows & Android (AYN Thor)" % ReleaseUpdater.version(), 14, Ui.MUTED))
+	box.add_child(Ui.label("Version %s  ·  Windows, Linux & Android (AYN Thor)" % ReleaseUpdater.version(), 14, Ui.MUTED))
 	var ctrl_hint := Ui.label("Controller/AYN Thor: Sticks bewegen/zielen · RT Feuer · LT Zoom · A Sprung · B Dash · X Laden · RB Waffe oder Vergrößerung", 13, Ui.MUTED)
 	ctrl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(ctrl_hint)
@@ -1000,6 +1000,8 @@ func _begin(cfg: Dictionary) -> void:
 
 
 func start_range(weapon_i := 3, back_to := "forge") -> void:
+	if Net.online:
+		return
 	range_return = back_to
 	Net.start_range(weapon_i, 0)
 

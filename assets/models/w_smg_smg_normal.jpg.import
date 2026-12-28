@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bprap8ojsrq15"
-path="res://.godot/imported/w_smg_smg_normal.jpg-c3f70e247eae5db0ca2f6f7d22132fce.ctex"
+path.s3tc="res://.godot/imported/w_smg_smg_normal.jpg-c3f70e247eae5db0ca2f6f7d22132fce.s3tc.ctex"
+path.etc2="res://.godot/imported/w_smg_smg_normal.jpg-c3f70e247eae5db0ca2f6f7d22132fce.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7993c1d19df17b6560e8dc78a2d0311a"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/w_smg_smg_normal.jpg"
-dest_files=["res://.godot/imported/w_smg_smg_normal.jpg-c3f70e247eae5db0ca2f6f7d22132fce.ctex"]
+dest_files=["res://.godot/imported/w_smg_smg_normal.jpg-c3f70e247eae5db0ca2f6f7d22132fce.s3tc.ctex", "res://.godot/imported/w_smg_smg_normal.jpg-c3f70e247eae5db0ca2f6f7d22132fce.etc2.ctex"]
 
 [params]
 

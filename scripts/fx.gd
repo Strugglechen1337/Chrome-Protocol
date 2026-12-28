@@ -26,6 +26,7 @@ static var _mats := {}
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # Effekte laufen im Bildtakt, Glätten würde sie verschmieren
 	if _off:
 		return
 	_spark_mesh = _many(BoxMesh.new(), Vector3(0.022, 0.022, 1.0), 160, _glow_mat())
@@ -295,7 +296,7 @@ func fall(f: Fighter, from: Vector3, force: float) -> void:
 	r.move(Vector3.ZERO, true, 0.1)
 	var push := from
 	push.y = 0.0
-	push = push.normalized() if push.length() > 0.05 else -f.global_basis.z
+	push = push.normalized() if push.length() > 0.05 else Basis(Vector3.UP, f.yaw) * Vector3.FORWARD
 	_bodies.append({"node": r, "t": 0.0, "push": push, "force": clampf(force, 0.5, 2.0), "v": f.velocity.y, "yaw": f.yaw, "floor": _floor(f.global_position), "side": 1.0 if randf() < 0.5 else -1.0, "col": Data.SKINS[f.skin_idx].visor})
 	r.hurt(Color.WHITE, -push, 1.0)
 	if _bodies.size() > 6:

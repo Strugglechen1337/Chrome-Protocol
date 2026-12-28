@@ -49,6 +49,7 @@ func open(m: Node) -> void:
 	var every := Ui.button("Für alle", _all)
 	var test_btn := Ui.button("Schießstand", func() -> void: main.start_range(pick, "forge"), 0, true)
 	var ok := Ui.button("Fertig", _done, 0, true)
+	test_btn.visible = not Net.online  # Der Schießstand ist nur für Solo, in der Lobby würde er die Runde stören
 	for b: Button in [every, test_btn, ok]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 16)

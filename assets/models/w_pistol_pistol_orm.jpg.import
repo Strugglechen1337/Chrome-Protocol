@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b42dihfg0xf22"
-path="res://.godot/imported/w_pistol_pistol_orm.jpg-579574a45a6be65687220fb2368d7957.ctex"
+path.s3tc="res://.godot/imported/w_pistol_pistol_orm.jpg-579574a45a6be65687220fb2368d7957.s3tc.ctex"
+path.etc2="res://.godot/imported/w_pistol_pistol_orm.jpg-579574a45a6be65687220fb2368d7957.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a18f389969dfe4297851dcddd037f2a6"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/w_pistol_pistol_orm.jpg"
-dest_files=["res://.godot/imported/w_pistol_pistol_orm.jpg-579574a45a6be65687220fb2368d7957.ctex"]
+dest_files=["res://.godot/imported/w_pistol_pistol_orm.jpg-579574a45a6be65687220fb2368d7957.s3tc.ctex", "res://.godot/imported/w_pistol_pistol_orm.jpg-579574a45a6be65687220fb2368d7957.etc2.ctex"]
 
 [params]
 

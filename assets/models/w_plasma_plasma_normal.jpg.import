@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bar7e4ih8u4yi"
-path="res://.godot/imported/w_plasma_plasma_normal.jpg-3e6f12af171fff8f7b8e8323e688b179.ctex"
+path.s3tc="res://.godot/imported/w_plasma_plasma_normal.jpg-3e6f12af171fff8f7b8e8323e688b179.s3tc.ctex"
+path.etc2="res://.godot/imported/w_plasma_plasma_normal.jpg-3e6f12af171fff8f7b8e8323e688b179.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "61e810c0fc42a7b3377590f9ea47d24e"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/w_plasma_plasma_normal.jpg"
-dest_files=["res://.godot/imported/w_plasma_plasma_normal.jpg-3e6f12af171fff8f7b8e8323e688b179.ctex"]
+dest_files=["res://.godot/imported/w_plasma_plasma_normal.jpg-3e6f12af171fff8f7b8e8323e688b179.s3tc.ctex", "res://.godot/imported/w_plasma_plasma_normal.jpg-3e6f12af171fff8f7b8e8323e688b179.etc2.ctex"]
 
 [params]
 

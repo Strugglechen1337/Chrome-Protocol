@@ -164,6 +164,7 @@ func _build_head_and_camera() -> void:
 	head.position = Vector3(0, EYE_HEIGHT, 0)
 	add_child(head)
 	if is_local:
+		head.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		cam = Camera3D.new()
 		cam.fov = 78.0
 		cam.near = 0.06
@@ -291,6 +292,10 @@ func set_gungame_tier(tier: int) -> void:
 
 
 func _apply_rotations() -> void:
+	if is_local and is_instance_valid(head):
+		# Eigener Blick sitzt nur am Kopf: Der Körper wird zwischen den Physikschritten geglättet, der Blick muss sofort folgen
+		head.rotation = Vector3(pitch, yaw, 0.0)
+		return
 	rotation.y = yaw
 	if is_instance_valid(head):
 		head.rotation.x = pitch

@@ -216,6 +216,9 @@ func _aim_and_range() -> void:
 	var me: Fighter = g.local_fighter
 	check.call(g.mode == "range" and me.unlocked_weapons.size() == Data.WEAPONS.size(), "Schießstand startet mit allen 9 Waffen")
 	check.call(g.fighters.size() == 5 and g.fighters[1].is_dummy, "Schießstand erzeugt 4 friedliche Ziel-Bots")
+	me.yaw = 0.7
+	me._apply_rotations()
+	check.call(is_equal_approx(me.head.global_rotation.y, 0.7) and not me.cam.is_physics_interpolated(), "Der eigene Blick folgt sofort, ohne Glättung")
 	me.spawn_at(Vector3(-22, 0.05, 22), 0.0)
 	g.fighters[1].spawn_at(Vector3(-21.4, 0.05, 10), 0.0)
 	await frames(2)

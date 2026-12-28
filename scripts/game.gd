@@ -601,6 +601,7 @@ func _spawn_projectile_fx(pid: int, owner_fid: int, wep_idx: int, pos: Vector3, 
 		node.add_child(lamp)
 	add_child(node)
 	node.look_at_from_position(from, from + dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
+	node.reset_physics_interpolation()
 	_projectiles.append({
 		"id": pid,
 		"owner": owner_fid,

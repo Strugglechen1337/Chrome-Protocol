@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dx87gfln76t2y"
-path="res://.godot/imported/w_shotgun_shotgun_normal.jpg-fb9b936e9528afec7b314852c19f206d.ctex"
+path.s3tc="res://.godot/imported/w_shotgun_shotgun_normal.jpg-fb9b936e9528afec7b314852c19f206d.s3tc.ctex"
+path.etc2="res://.godot/imported/w_shotgun_shotgun_normal.jpg-fb9b936e9528afec7b314852c19f206d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "519931e13b61f7b3e6b01cec77d09426"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/w_shotgun_shotgun_normal.jpg"
-dest_files=["res://.godot/imported/w_shotgun_shotgun_normal.jpg-fb9b936e9528afec7b314852c19f206d.ctex"]
+dest_files=["res://.godot/imported/w_shotgun_shotgun_normal.jpg-fb9b936e9528afec7b314852c19f206d.s3tc.ctex", "res://.godot/imported/w_shotgun_shotgun_normal.jpg-fb9b936e9528afec7b314852c19f206d.etc2.ctex"]
 
 [params]
 

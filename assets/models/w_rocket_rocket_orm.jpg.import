@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bthuuepd3h1yt"
-path="res://.godot/imported/w_rocket_rocket_orm.jpg-a64b8ea611a966d07e6dcad2917b433e.ctex"
+path.s3tc="res://.godot/imported/w_rocket_rocket_orm.jpg-a64b8ea611a966d07e6dcad2917b433e.s3tc.ctex"
+path.etc2="res://.godot/imported/w_rocket_rocket_orm.jpg-a64b8ea611a966d07e6dcad2917b433e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9a9d7d288a7cc6d938cb20698c4ac917"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/w_rocket_rocket_orm.jpg"
-dest_files=["res://.godot/imported/w_rocket_rocket_orm.jpg-a64b8ea611a966d07e6dcad2917b433e.ctex"]
+dest_files=["res://.godot/imported/w_rocket_rocket_orm.jpg-a64b8ea611a966d07e6dcad2917b433e.s3tc.ctex", "res://.godot/imported/w_rocket_rocket_orm.jpg-a64b8ea611a966d07e6dcad2917b433e.etc2.ctex"]
 
 [params]
 

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqpdl6e7kw3rp"
-path="res://.godot/imported/w_rifle_rifle_normal.jpg-4324dfe310c01cc354079b2a4ca63e4a.ctex"
+path.s3tc="res://.godot/imported/w_rifle_rifle_normal.jpg-4324dfe310c01cc354079b2a4ca63e4a.s3tc.ctex"
+path.etc2="res://.godot/imported/w_rifle_rifle_normal.jpg-4324dfe310c01cc354079b2a4ca63e4a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "260689d6676ebaec836e4c492e7d3aab"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/w_rifle_rifle_normal.jpg"
-dest_files=["res://.godot/imported/w_rifle_rifle_normal.jpg-4324dfe310c01cc354079b2a4ca63e4a.ctex"]
+dest_files=["res://.godot/imported/w_rifle_rifle_normal.jpg-4324dfe310c01cc354079b2a4ca63e4a.s3tc.ctex", "res://.godot/imported/w_rifle_rifle_normal.jpg-4324dfe310c01cc354079b2a4ca63e4a.etc2.ctex"]
 
 [params]
 

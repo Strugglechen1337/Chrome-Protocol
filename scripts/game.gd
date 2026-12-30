@@ -338,8 +338,8 @@ func _aim_cone(f: Fighter) -> float:
 	var zoomed := f.cam.fov / 78.0 if is_instance_valid(f.cam) else 1.0
 	var level := clampi(Controls.aim_assist_level, 0, 3)
 	if f.ads:
-		return float([8.0, 8.0, 10.0, 12.0][level]) * zoomed
-	return [9.0, 9.0, 11.0, 14.0][level]
+		return float([8.0, 8.0, 9.0, 11.0][level]) * zoomed
+	return [9.0, 9.0, 10.0, 12.0][level]
 
 
 func _compute_aim_friction(f: Fighter, target: Fighter) -> float:
@@ -351,7 +351,7 @@ func _compute_aim_friction(f: Fighter, target: Fighter) -> float:
 	var outer := _aim_cone(f) + (0.0 if f.scoped() else rad_to_deg(atan(0.45 / maxf(1.4, eye.distance_to(target.eye_pos())))))
 	var inner := outer * 0.42
 	var t := 1.0 - smoothstep(inner, outer, ang)
-	var min_scale: float = [1.0, 0.58, 0.48, 0.35][clampi(Controls.aim_assist_level, 0, 3)]
+	var min_scale: float = [1.0, 0.58, 0.52, 0.44][clampi(Controls.aim_assist_level, 0, 3)]
 	return lerpf(1.0, min_scale, t)
 
 
@@ -374,20 +374,20 @@ func _apply_aim_assist(f: Fighter, best: Fighter, dt: float) -> void:
 	# Mitführen: ein Teil der Bewegung des Ziels wird übernommen, am stärksten aus der Hüfte
 	var want := Vector2(want_yaw, want_pitch)
 	if best == _aim_last and not f.scoped():
-		var share: float = [0.0, 0.4, 0.6, 0.85][level]
+		var share: float = [0.0, 0.3, 0.45, 0.65][level]
 		var step := 2.0 * dt
 		f.yaw = wrapf(f.yaw + clampf(angle_difference(_aim_last_dir.x, want.x) * share, -step, step), -PI, PI)
 		f.pitch = clampf(f.pitch + clampf((want.y - _aim_last_dir.y) * share, -step, step), -1.38, 1.38)
 	_aim_last = best
 	_aim_last_dir = want
-	var base_pull: float = [0.0, 0.95, 1.85, 4.0][level]
+	var base_pull: float = [0.0, 0.9, 1.5, 2.5][level]
 	# Kimme und Korn verdecken viel, darum hilft das Visier so kräftig wie die Hüfte; das Zielfernrohr bleibt ruhig
-	var mult := (0.65 if f.scoped() else ((3.2 if _firing else 2.4) if f.ads else (2.6 if _firing else 1.8))) * clampf(active_input * 1.6, 0.0, 1.0)
+	var mult := (0.65 if f.scoped() else ((2.7 if _firing else 2.1) if f.ads else (2.6 if _firing else 1.8))) * clampf(active_input * 1.6, 0.0, 1.0)
 	if _ads_snap_t > 0.0:
 		# Ganz sanfter Einschwenk-Impuls beim Anvisieren innerhalb eines engen 3.5°-Kegels
 		var ang := rad_to_deg(acos(clampf(f.aim_dir().dot(target_v.normalized()), -1.0, 1.0)))
 		if ang < (3.6 if f.scoped() else 6.0) and f.ads:
-			mult = maxf(mult, 2.2 if level == 1 else 3.4)
+			mult = maxf(mult, 2.2 if level < 3 else 3.0)
 	var k := 1.0 - exp(-base_pull * mult * dt)
 	f.yaw = lerp_angle(f.yaw, want_yaw, clampf(k, 0.0, 0.14))
 	f.pitch = lerpf(f.pitch, want_pitch, clampf(k * 0.75, 0.0, 0.10))

@@ -14,6 +14,17 @@ const STAND := {
 const RECOIL := {
 	"pistol": [0.062, 12.5, 2.4, 12.0], "smg": [0.034, 2.3, 1.7, 17.0], "shotgun": [0.150, 14.0, 4.2, 6.0], "rifle": [0.052, 3.3, 2.0, 14.0],
 	"plasma": [0.075, 5.6, 2.2, 10.0], "sniper": [0.165, 12.0, 3.6, 4.6], "railgun": [0.175, 11.5, 4.2, 4.3], "rocket": [0.160, 10.5, 4.6, 4.3], "blade": [-0.02, 0.0, 1.0, 9.0]}
+## Schwerthieb: [Anteil der Schlagdauer, Versatz, Drehung] von rechts oben nach links unten und als Rückhand zurück
+const SLASH_TIME := 0.4
+const REST := Vector3(0.72, 0.42, 0.18)
+const CUT := [
+	[0.0, Vector3.ZERO, REST], [0.2, Vector3(0.09, 0.11, 0.03), Vector3(1.15, -0.5, -0.95)],
+	[0.44, Vector3(-0.22, -0.08, -0.15), Vector3(0.0, 0.8, 0.95)], [0.6, Vector3(-0.3, -0.36, -0.14), Vector3(-0.55, 0.8, 1.25)],
+	[1.0, Vector3.ZERO, REST]]
+const BACKHAND := [
+	[0.0, Vector3.ZERO, REST], [0.2, Vector3(-0.27, 0.09, 0.0), Vector3(1.05, 1.25, 0.95)],
+	[0.44, Vector3(-0.02, -0.02, -0.17), Vector3(0.1, -0.15, -0.95)], [0.6, Vector3(0.06, -0.11, -0.13), Vector3(-0.3, -0.5, -1.2)],
+	[1.0, Vector3.ZERO, REST]]
 ## Festes Muster statt Zufall: So wandert die Waffe bei Dauerfeuer ruhig hin und her
 const DRIFT := [0.35, -0.55, 0.7, -0.2, -0.8, 0.5, 0.15, -0.6, 0.9, -0.4]
 ## Wo die linke Hand stützt und wo sie beim Nachladen zugreift
@@ -41,7 +52,9 @@ var _aim := 0.0
 var _draw := 0.0
 var _fall := 0.0
 var _slash := 0.0
-var _side := 1.0
+var _side := -1.0
+var _trail: MeshInstance3D  # Leuchtspur der Klinge
+var _marks: Array = []  # [Fuß, Spitze, Alter] im Raum der Kamera
 var _flash_t := 0.0
 var _flash: Array[MeshInstance3D] = []
 static var _arm_mats := {}
@@ -76,6 +89,12 @@ func equip(w: Dictionary, look: Dictionary, skin: int) -> void:
 			"F": _finger = c
 	arms.free()
 	_make_flash(w)
+	_slash = 0.0
+	_side = -1.0
+	_marks.clear()
+	_trail = null
+	if gun.shape == "blade" and DisplayServer.get_name() != "headless":
+		_make_trail(w)
 
 
 ## Mündungsfeuer: ein Stern zur Kamera und zwei gekreuzte Stichflammen in Laufrichtung
@@ -116,6 +135,61 @@ func _show_flash(dt: float) -> void:
 		m.position = gun.muzzle + (Vector3(0, 0, -0.02) if i == 0 else Vector3(0, 0, -length))
 		m.scale = Vector3.ONE * length
 		m.set_instance_shader_parameter("power", 4.6 * k)
+
+
+func _make_trail(w: Dictionary) -> void:
+	_trail = MeshInstance3D.new()
+	_trail.mesh = ImmediateMesh.new()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = (w.color as Color).lerp(Color.WHITE, 0.25)
+	m.use_fov_override = true
+	m.fov_override = FOV
+	m.use_z_clip_scale = true
+	m.z_clip_scale = 0.22
+	_trail.material_override = m
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_trail)
+
+
+## Die Spur folgt der Klinge, solange sie schneidet, und verblasst dann
+func _draw_trail(dt: float, cut: float) -> void:
+	if not _trail:
+		return
+	for mk: Array in _marks:
+		mk[2] += dt
+	while not _marks.is_empty() and _marks[0][2] > 0.11:
+		_marks.pop_front()
+	if cut > 0.16 and cut < 0.62:
+		_marks.append([transform * (gun.muzzle * 0.3), transform * gun.muzzle, 0.0])
+	var mesh := _trail.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	if _marks.size() < 2:
+		return
+	var back := transform.affine_inverse()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for mk: Array in _marks:
+		var a := clampf(1.0 - float(mk[2]) / 0.11, 0.0, 1.0)
+		mesh.surface_set_color(Color(1, 1, 1, 0.0))
+		mesh.surface_add_vertex(back * (mk[0] as Vector3))
+		mesh.surface_set_color(Color(1, 1, 1, 0.6 * a))
+		mesh.surface_add_vertex(back * (mk[1] as Vector3))
+	mesh.surface_end()
+
+
+## Versatz und Drehung zum Zeitpunkt t: erst ausholen, dann schnell durchziehen, weich zurück
+static func _swing(keys: Array, t: float) -> Array:
+	for i in range(1, keys.size()):
+		if t <= float(keys[i][0]):
+			var k := inverse_lerp(float(keys[i - 1][0]), float(keys[i][0]), t)
+			# Der Hieb selbst beschleunigt, alles andere läuft weich an und aus
+			k = k * k if i == 2 else smoothstep(0.0, 1.0, k)
+			return [(keys[i - 1][1] as Vector3).lerp(keys[i][1], k), (keys[i - 1][2] as Vector3).lerp(keys[i][2], k)]
+	return [Vector3.ZERO, REST]
 
 
 ## Panzerplatten in der Farbe der Figur, dazu Gummi, Stahl und Leuchtstreifen
@@ -209,7 +283,7 @@ func step(dt: float, aim: float, speed: float, grounded: bool, turn: Vector2, lo
 	gun.reload(load_part)
 	var busy := smoothstep(0.0, 0.14, load_part) * (1.0 - smoothstep(0.86, 1.0, load_part)) if load_part > 0.0 else 0.0
 	_show_flash(dt)
-	_slash = maxf(0.0, _slash - dt * 3.4)
+	_slash = maxf(0.0, _slash - dt / SLASH_TIME)
 	var e := _draw * _draw
 	var free := 1.0 - aim
 	var stand: Array = STAND[gun.shape]
@@ -226,16 +300,16 @@ func step(dt: float, aim: float, speed: float, grounded: bool, turn: Vector2, lo
 	turned += Vector3(-0.9, 0.35, 0.3) * e + Vector3(0.2, -0.16, -0.42) * busy + Vector3(_dip.x * 0.8, 0, sin(_bob) * 0.02 * walk)
 	if gun.shape == "blade":
 		# Klinge steht schräg vor dem Körper und zieht beim Schlag quer durchs Bild
-		var cut := 1.0 - _slash
-		var hit := sin(minf(cut * 2.4, 1.0) * PI * 0.5) * (1.0 - smoothstep(0.42, 1.0, cut)) if _slash > 0.0 else 0.0
-		at += Vector3(-0.1 * hit, 0.05 * hit, -0.14 * hit)
-		turned += Vector3(0.72 - 0.62 * hit, 0.42 + 0.7 * hit, 0.18 + _side * 0.85 * hit)
+		var pose := _swing(CUT if _side > 0.0 else BACKHAND, 1.0 - _slash if _slash > 0.0 else 1.0)
+		at += pose[0] as Vector3
+		turned += pose[1] as Vector3
 	# Rückstoß dreht um die Schulter, bei der Pistole ums Handgelenk; im Visier läuft er gerade nach hinten
 	var hard := lerpf(1.0, 0.24, aim)
 	var tip := Basis.from_euler(Vector3(force * float(kick[1]) * hard, -drift * float(kick[2]) * 0.55 * hard, drift * float(kick[2]) * 1.5 * lerpf(1.0, 0.45, aim)) * (PI / 180.0))
 	var pivot := Vector3(0, -0.09, 0.03) if short else Vector3(0, -0.03, 0.2)
 	basis = Basis.from_euler(turned) * tip
 	position = at + Basis.from_euler(turned) * (pivot - tip * pivot + Vector3(0, 0, force * float(kick[0]) * lerpf(1.0, 0.7, aim)))
+	_draw_trail(dt, 1.0 - _slash if _slash > 0.0 else 1.0)
 	if _finger:
 		_finger.rotation.y = 0.2 * clampf(_load * 1.4, 0.0, 1.0)
 	if _left:

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.5 — Sanftere Zielhilfe, neuer Schwerthieb
+
+- **Zielhilfe:** Deutlich sanfter. Voreingestellt ist wieder **Standard**; **Stark** und **Diskret** stehen in den Einstellungen.
+- **Klinge:** Neuer Schlag mit Ausholen, schnellem Schnitt, Leuchtspur und Rückhand im Wechsel.
+
 ## 0.5.4 — Kill-Ansagen, sichtbare Gegner, Hologramm-Power-Ups
 
 - **Kill-Ansagen:** Double, Multi, Mega, Monster und Ludicrous Kill, Serien von Killing Spree bis Godlike, dazu First Blood, Humiliation (Klinge), Impressive und Headshot, mit eigenen Fanfaren.

@@ -509,3 +509,27 @@ func gegner() -> void:
 		q.active = true
 		await frames(3)
 		await snap("pickup_%d" % k)
+
+
+## Die beiden Schwerthiebe in Einzelbildern
+func hieb() -> void:
+	await begin(0)
+	var me: Fighter = main.game.local_fighter
+	me.unlock_weapon(Data.index("blade"))
+	me.set_weapon(Data.index("blade"))
+	await get_tree().create_timer(0.8).timeout
+	for side in 2:
+		me.view.fire(1.0)
+		var t := 0.0
+		var i := 0
+		for at: float in [0.06, 0.13, 0.18, 0.24, 0.32]:
+			while t < at:
+				me.view.step(1.0 / 120.0, 0.0, 0.0, true, Vector2.ZERO, 0.0, 0.0)
+				t += 1.0 / 120.0
+			me.set_physics_process(false)
+			main.game.set_process(false)
+			await snap("hieb_%d_%d" % [side, i])
+			main.game.set_process(true)
+			me.set_physics_process(true)
+			i += 1
+		await get_tree().create_timer(0.8).timeout

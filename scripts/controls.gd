@@ -12,7 +12,7 @@ static var deadzone := 0.14
 static var mouse_sens := 1.0
 static var pad_sens := 1.0
 static var invert_y := false
-static var aim_assist_level := 3  # 0 Aus, 1 Diskret, 2 Standard, 3 Stark
+static var aim_assist_level := 2  # 0 Aus, 1 Diskret, 2 Standard, 3 Stark
 static var gyro_ads := false
 static var gyro_sens := 1.0
 static var aim_assist: bool:

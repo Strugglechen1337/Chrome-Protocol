@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.6 — Neues Hauptmenü, mehr Wucht
+
+- **Menü:** Neu aufgebaut mit großem Logo, klaren Einträgen, Spielerkarte, sichtbaren Schiebereglern und gegliederten Einstellungen.
+- **Wucht:** Stärkerer Rückstoß, mehr Kamerarucken, größeres Mündungsfeuer und kräftigerer Klang.
+- **Behoben:** Beim Nachladen des Raketenwerfers schwebten die Raketenspitzen in der Luft.
+
 ## 0.5.5 — Sanftere Zielhilfe, neuer Schwerthieb
 
 - **Zielhilfe:** Deutlich sanfter. Voreingestellt ist wieder **Standard**; **Stark** und **Diskret** stehen in den Einstellungen.

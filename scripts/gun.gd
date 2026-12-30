@@ -146,6 +146,9 @@ func reload(part: float) -> void:
 func mag_offset() -> Vector3:
 	if _load <= 0.0:
 		return Vector3.ZERO
+	if shape == "rocket":
+		# Die Gefechtsköpfe stecken vorn in den Rohren: erst weg, dann rücken die neuen aus dem Rohr nach
+		return Vector3(0, 0, 0.085) * (smoothstep(0.0, 0.08, _load) - smoothstep(0.55, 0.85, _load))
 	var out := smoothstep(0.1, 0.32, _load) - smoothstep(0.52, 0.76, _load)
 	return Vector3(-0.05, -0.34, 0.05) * out
 

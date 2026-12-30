@@ -21,7 +21,7 @@ func _begin(arena: int) -> Array[Fighter]:
 
 
 func _has_quit(root: Node) -> bool:
-	return root.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Spiel beenden" and b.is_visible_in_tree())
+	return root.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text.to_upper() == "SPIEL BEENDEN" and b.is_visible_in_tree())
 
 
 func run() -> void:

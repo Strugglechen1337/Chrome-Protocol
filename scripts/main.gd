@@ -287,7 +287,11 @@ func _stage() -> void:
 		return
 	stage = Node3D.new()
 	add_child(stage)
-	stage.add_child(Arena.environment(Ui.CYAN, Ui.MAGENTA))
+	# Die Menübühne bleibt stimmungsvoll dunkel, die Helligkeit gilt nur für das Spiel
+	var sky := Arena.environment(Ui.CYAN, Ui.MAGENTA)
+	sky.environment.tonemap_exposure = 0.78
+	sky.environment.ambient_light_energy *= 0.45
+	stage.add_child(sky)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color("b6d8ff")
 	sun.light_energy = 1.15
@@ -429,9 +433,11 @@ func _page(width := 450, skin_card := true, keys := [["A", "Wählen"], ["B", "Zu
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(screen)
 	var inset := Ui.notch(screen)
+	screen.add_child(Ui.scrim(width + 330.0 + inset.x))
 	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	panel.offset_left = 24 + inset.x
+	panel.offset_left = 44 + inset.x
 	panel.offset_top = 20
 	panel.offset_bottom = -20
 	screen.add_child(panel)
@@ -442,7 +448,15 @@ func _page(width := 450, skin_card := true, keys := [["A", "Wählen"], ["B", "Zu
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 10)
-	scroll.add_child(box)
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_child(box)
+	scroll.add_child(margin)
+	# Jede Seite blendet kurz ein
+	screen.modulate.a = 0.0
+	screen.create_tween().tween_property(screen, "modulate:a", 1.0, 0.18)
 
 	_stage()
 	if skin_card:
@@ -460,6 +474,7 @@ func _page(width := 450, skin_card := true, keys := [["A", "Wählen"], ["B", "Zu
 
 func _skin_card(right: float) -> void:
 	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.plate(Color(0.03, 0.06, 0.11, 0.82), Ui.CYAN))
 	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -503,7 +518,22 @@ func _skin_card(right: float) -> void:
 
 func _head(box: Container, text: String, sz := 42) -> void:
 	box.add_child(Ui.title(text, sz))
-	box.add_child(Ui.neon_bar(Ui.CYAN, 3.0))
+	var line := Ui.neon_bar(Ui.MAGENTA, 4.0)
+	line.custom_minimum_size.x = 96
+	line.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(line)
+
+
+## Zwischenüberschrift in den Einstellungen
+func _section(box: Container, text: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(Ui.label(text, 15, Ui.CYAN))
+	var line := Ui.neon_bar(Color(Ui.CYAN, 0.25), 1.0)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(line)
+	box.add_child(row)
 
 
 func _option(box: Container, title_txt: String, items: Array, idx: int, changed: Callable) -> OptionButton:
@@ -589,26 +619,60 @@ func _workshop(box: Container) -> void:
 # --- Screens -----------------------------------------------------------------
 
 func _home() -> void:
-	var box := _page()
+	var box := _page(470)
 	at_home = true
-	_head(box, "CHROME PROTOCOL", 48)
-	var sub := Ui.label("Cyberpunk Multiplayer Arena Shooter · 7 Spielmodi, 7 Arenen", 15, Ui.MUTED)
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(sub)
+	box.add_theme_constant_override("separation", 6)
+	var logo := VBoxContainer.new()
+	logo.add_theme_constant_override("separation", -20)
+	for word: String in ["CHROME", "PROTOCOL"]:
+		logo.add_child(Ui.title(word, 68))
+	box.add_child(logo)
+	box.add_child(Ui.label("C Y B E R P U N K   A R E N A", 14, Ui.MUTED))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 10
+	box.add_child(gap)
+	var about := Ui.label("", 15, Ui.CYAN)
+	var first: Button = null
+	for e: Array in [
+			["SPIELEN", _solo, "Gegen die KI, sofort loslegen"],
+			["MIT FREUNDEN", _network, "Zusammen im WLAN oder übers Internet"],
+			["WAFFENSCHMIEDE", _forge, "Waffen anpassen und lackieren"],
+			["STICKER", _stickers, "Deinen Runner bekleben"],
+			["STATISTIK", _statistics, "Werte, Aufgaben und Kill-Effekte"],
+			["EINSTELLUNGEN", _options, "Anzeige, Steuerung, Ton und Updates"],
+			["SPIEL BEENDEN", _quit, "Bis bald, Runner"]]:
+		var b := Ui.entry(e[0], e[1], 30 if first == null else 22)
+		var say := func() -> void: about.text = e[2]
+		b.focus_entered.connect(say)
+		b.mouse_entered.connect(say)
+		box.add_child(b)
+		if first == null:
+			first = b
+	box.add_child(about)
+	_player_card()
+	var version := Ui.label("Version %s" % ReleaseUpdater.version(), 13, Ui.MUTED)
+	version.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	version.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	version.offset_right = -28 - Ui.notch(screen).y
+	version.offset_top = 128
+	screen.add_child(version)
+	first.grab_focus.call_deferred()
+
+
+## Name, Stufe und Fortschritt oben rechts
+func _player_card() -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.plate(Color(0.03, 0.06, 0.11, 0.82), Ui.AMBER))
+	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -28 - Ui.notch(screen).y
+	p.offset_top = 22
+	screen.add_child(p)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 290
+	p.add_child(box)
+	box.add_child(Ui.label(str(Net.me.name).to_upper(), 22, Color.WHITE))
 	_level_bar(box)
-	var b_solo := Ui.button("Solo / Gegen KI", _solo, 0, true)
-	box.add_child(b_solo)
-	box.add_child(Ui.button("Netzwerkspiel (LAN / Internet)", _network, 0, true))
-	_workshop(box)
-	box.add_child(Ui.button("Statistik & Aufgaben", _statistics))
-	box.add_child(Ui.button("Einstellungen & Updates", _options))
-	box.add_child(Ui.button("Spiel beenden", _quit))
-	box.add_child(Ui.neon_bar(Color(Ui.CYAN, 0.3), 1.0))
-	box.add_child(Ui.label("Version %s  ·  Windows, Linux & Android (AYN Thor)" % ReleaseUpdater.version(), 14, Ui.MUTED))
-	var ctrl_hint := Ui.label("Controller/AYN Thor: Sticks bewegen/zielen · RT Feuer · LT Zoom · A Sprung · B Dash · X Laden · RB Waffe oder Vergrößerung", 13, Ui.MUTED)
-	ctrl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(ctrl_hint)
-	b_solo.grab_focus.call_deferred()
 
 
 func _statistics() -> void:
@@ -739,7 +803,7 @@ func _solo() -> void:
 	box.add_theme_constant_override("separation", 7)
 	_head(box, "SOLO / GEGEN KI")
 	_match_options(box)
-	var b := Ui.button("Match starten", Net.start_match, 0, true)
+	var b := Ui.entry("MATCH STARTEN", Net.start_match, 28)
 	box.add_child(b)
 	box.add_child(Ui.button("Zurück", _home))
 	b.grab_focus.call_deferred()
@@ -998,7 +1062,7 @@ func _append_chat(who: String, text: String) -> void:
 
 
 func _options() -> void:
-	var box := _page(480, false)
+	var box := _page(540, false)
 	_head(box, "EINSTELLUNGEN")
 	_settings(box)
 
@@ -1017,6 +1081,7 @@ func _options() -> void:
 
 ## Alle Regler, auf der Menüseite wie in der Pause
 func _settings(box: Container) -> void:
+	_section(box, "ANZEIGE")
 	_slider(box, "Helligkeit", 0.8, 2.0, Arena.brightness, func(v: float) -> void:
 		Arena.brightness = v
 		# Wirkt sofort, auch im laufenden Match
@@ -1024,6 +1089,7 @@ func _settings(box: Container) -> void:
 			for w: WorldEnvironment in game.arena.find_children("*", "WorldEnvironment", true, false):
 				w.environment.tonemap_exposure = 0.94 * v
 		_save())
+
 	_option(box, "Grafik", ["Niedrig", "Mittel", "Hoch"], Arena.quality, func(i: int) -> void:
 		Arena.quality = i
 		_graphics()
@@ -1043,6 +1109,7 @@ func _settings(box: Container) -> void:
 			_save())
 		box.add_child(fs)
 
+	_section(box, "SPIEL")
 	var foes := CheckButton.new()
 	foes.text = "Gegner hervorheben (roter Rand)"
 	foes.button_pressed = Fighter.mark_foes
@@ -1050,39 +1117,6 @@ func _settings(box: Container) -> void:
 		Fighter.mark_foes = on
 		_save())
 	box.add_child(foes)
-
-	_option(box, "Zielhilfe (Controller, Touch)", ["Aus", "Diskret", "Standard (Empf.)", "Stark"], Controls.aim_assist_level, func(i: int) -> void:
-		Controls.aim_assist_level = i
-		_save())
-
-	_slider(box, "Maus-Empfindl.", 0.3, 2.5, Controls.mouse_sens, func(v: float) -> void:
-		Controls.mouse_sens = v
-		_save())
-	_slider(box, "Stick-Empfindl.", 0.3, 2.5, Controls.pad_sens, func(v: float) -> void:
-		Controls.pad_sens = v
-		_save())
-	_slider(box, "Stick-Totzone", 0.05, 0.35, Controls.deadzone, func(v: float) -> void:
-		Controls.deadzone = v
-		Controls.apply_bindings()
-		_save())
-	_slider(box, "Effekte (SFX)", 0.0, 1.0, Sfx.volume, func(v: float) -> void:
-		Sfx.volume = v
-		_save())
-	_slider(box, "Musik", 0.0, 1.0, Sfx.music, func(v: float) -> void:
-		Sfx.music = v
-		_save())
-
-	if OS.has_feature("mobile"):
-		var gy := CheckButton.new()
-		gy.text = "Gyro-Feinzielen beim Zielen (LT / AYN Thor)"
-		gy.button_pressed = Controls.gyro_ads
-		gy.toggled.connect(func(on: bool) -> void:
-			Controls.gyro_ads = on
-			_save())
-		box.add_child(gy)
-		_slider(box, "Gyro-Empfindl.", 0.3, 2.5, Controls.gyro_sens, func(v: float) -> void:
-			Controls.gyro_sens = v
-			_save())
 
 	var rad := CheckButton.new()
 	rad.text = "Cyber-Radar (Schuss-Pings & Pickups)"
@@ -1100,6 +1134,34 @@ func _settings(box: Container) -> void:
 		_save())
 	box.add_child(kc)
 
+	_section(box, "STEUERUNG")
+	_option(box, "Zielhilfe (Controller, Touch)", ["Aus", "Diskret", "Standard (Empf.)", "Stark"], Controls.aim_assist_level, func(i: int) -> void:
+		Controls.aim_assist_level = i
+		_save())
+
+	_slider(box, "Maus-Empfindl.", 0.3, 2.5, Controls.mouse_sens, func(v: float) -> void:
+		Controls.mouse_sens = v
+		_save())
+	_slider(box, "Stick-Empfindl.", 0.3, 2.5, Controls.pad_sens, func(v: float) -> void:
+		Controls.pad_sens = v
+		_save())
+	_slider(box, "Stick-Totzone", 0.05, 0.35, Controls.deadzone, func(v: float) -> void:
+		Controls.deadzone = v
+		Controls.apply_bindings()
+		_save())
+
+	if OS.has_feature("mobile"):
+		var gy := CheckButton.new()
+		gy.text = "Gyro-Feinzielen beim Zielen (LT / AYN Thor)"
+		gy.button_pressed = Controls.gyro_ads
+		gy.toggled.connect(func(on: bool) -> void:
+			Controls.gyro_ads = on
+			_save())
+		box.add_child(gy)
+		_slider(box, "Gyro-Empfindl.", 0.3, 2.5, Controls.gyro_sens, func(v: float) -> void:
+			Controls.gyro_sens = v
+			_save())
+
 	var vib := CheckButton.new()
 	vib.text = "Controller-Rumble / Vibration"
 	vib.button_pressed = Controls.vibration
@@ -1116,6 +1178,14 @@ func _settings(box: Container) -> void:
 		_save())
 	box.add_child(inv)
 
+	_section(box, "TON")
+	_slider(box, "Effekte (SFX)", 0.0, 1.0, Sfx.volume, func(v: float) -> void:
+		Sfx.volume = v
+		_save())
+	_slider(box, "Musik", 0.0, 1.0, Sfx.music, func(v: float) -> void:
+		Sfx.music = v
+		_save())
+
 
 func _slider(box: Container, title_txt: String, mn: float, mx: float, val: float, changed: Callable) -> void:
 	var row := HBoxContainer.new()
@@ -1123,6 +1193,7 @@ func _slider(box: Container, title_txt: String, mn: float, mx: float, val: float
 	l.custom_minimum_size.x = 148
 	row.add_child(l)
 	var s := HSlider.new()
+	s.custom_minimum_size.y = 26
 	s.min_value = mn
 	s.max_value = mx
 	s.step = 0.05

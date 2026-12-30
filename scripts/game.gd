@@ -1127,7 +1127,7 @@ func _muzzle_fx(shooter: Fighter, w: Dictionary, dir: Vector3) -> Vector3:
 	_sound_at(str(w.sfx), at, shooter.is_local)
 	# Eigene Schüsse bekommen eine Druckschicht obendrauf, je schwerer die Waffe, desto tiefer
 	if shooter.is_local and w.id != "blade":
-		Sfx.play("wumms_schwer" if float(w.fire_rate) >= 0.5 else "wumms", -2.0 if float(w.fire_rate) >= 0.5 else -5.0, 0.05)
+		Sfx.play("wumms_schwer" if float(w.fire_rate) >= 0.5 else "wumms", 1.0 if float(w.fire_rate) >= 0.5 else -2.0, 0.05)
 	if not shooter.is_local:
 		radar_ping.emit(shooter.fid, shooter.global_position)
 	if shooter.is_local:

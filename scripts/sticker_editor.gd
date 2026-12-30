@@ -213,6 +213,8 @@ func _bake() -> void:
 
 
 func aim(at: Vector2) -> bool:
+	if not is_instance_valid(main.model):
+		return false
 	var sk: Skeleton3D = main.model.skeleton()
 	var inv := sk.global_transform.affine_inverse()
 	var from: Vector3 = inv * main.stage_cam.project_ray_origin(at)

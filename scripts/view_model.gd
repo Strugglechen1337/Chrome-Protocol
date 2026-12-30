@@ -12,8 +12,8 @@ const STAND := {
 	"blade": [Vector3(0.17, -0.19, -0.42), Vector3.ZERO]}
 ## Rückstoß: Weg nach hinten (m), Hochschlag (Grad), Verreißen (Grad), wie schnell die Waffe zurückkommt (1/s)
 const RECOIL := {
-	"pistol": [0.062, 12.5, 2.4, 12.0], "smg": [0.034, 2.3, 1.7, 17.0], "shotgun": [0.150, 14.0, 4.2, 6.0], "rifle": [0.052, 3.3, 2.0, 14.0],
-	"plasma": [0.075, 5.6, 2.2, 10.0], "sniper": [0.165, 12.0, 3.6, 4.6], "railgun": [0.175, 11.5, 4.2, 4.3], "rocket": [0.160, 10.5, 4.6, 4.3], "blade": [-0.02, 0.0, 1.0, 9.0]}
+	"pistol": [0.078, 14.5, 3.0, 11.0], "smg": [0.045, 2.8, 2.2, 16.0], "shotgun": [0.185, 17.0, 5.2, 5.4], "rifle": [0.068, 4.1, 2.6, 13.0],
+	"plasma": [0.095, 6.8, 2.8, 9.0], "sniper": [0.200, 14.5, 4.4, 4.2], "railgun": [0.210, 14.0, 5.0, 4.0], "rocket": [0.195, 13.0, 5.4, 4.0], "blade": [-0.02, 0.0, 1.0, 9.0]}
 ## Schwerthieb: [Anteil der Schlagdauer, Versatz, Drehung] von rechts oben nach links unten und als Rückhand zurück
 const SLASH_TIME := 0.4
 const REST := Vector3(0.72, 0.42, 0.18)
@@ -124,7 +124,7 @@ func _show_flash(dt: float) -> void:
 	if _flash.is_empty():
 		return
 	_flash_t = maxf(0.0, _flash_t - dt)
-	var big := clampf(0.75 + float(Data.weapon(gun.shape).recoil) * 8.0, 0.85, 1.9)
+	var big := clampf(0.95 + float(Data.weapon(gun.shape).recoil) * 9.0, 1.1, 2.4)
 	for i in 3:
 		var m := _flash[i]
 		m.visible = _flash_t > 0.0

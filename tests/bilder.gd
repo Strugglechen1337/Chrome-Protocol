@@ -533,3 +533,50 @@ func hieb() -> void:
 			me.set_physics_process(true)
 			i += 1
 		await get_tree().create_timer(0.8).timeout
+
+
+## Alle Waffen mitten im Nachladen
+func laden() -> void:
+	await begin(0)
+	var me: Fighter = main.game.local_fighter
+	for i in 8:
+		me.unlock_weapon(i)
+		me.set_weapon(i)
+		await get_tree().create_timer(0.7).timeout
+		me.set_physics_process(false)
+		main.game.set_process(false)
+		for f in 90:
+			me.view.step(1.0 / 60.0, 0.0, 0.0, true, Vector2.ZERO, 0.42, 0.0)
+		await frames(3)
+		await snap("laden_%d" % i)
+		main.game.set_process(true)
+		me.set_physics_process(true)
+
+
+## Menüseiten
+func menue() -> void:
+	main._home()
+	await get_tree().create_timer(1.2).timeout
+	await snap("menue_start")
+	main._solo()
+	await get_tree().create_timer(0.6).timeout
+	await snap("menue_solo")
+	main._network()
+	await get_tree().create_timer(0.6).timeout
+	await snap("menue_netz")
+	main._options()
+	await get_tree().create_timer(0.6).timeout
+	await snap("menue_optionen")
+	main._statistics()
+	await get_tree().create_timer(0.6).timeout
+	await snap("menue_statistik")
+	main._forge()
+	await get_tree().create_timer(0.8).timeout
+	await snap("menue_schmiede")
+	main._stickers()
+	await get_tree().create_timer(0.8).timeout
+	await snap("menue_sticker")
+	await begin(2)
+	main._pause()
+	await get_tree().create_timer(0.6).timeout
+	await snap("menue_pause")

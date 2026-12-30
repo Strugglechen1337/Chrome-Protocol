@@ -45,4 +45,4 @@ Ebenfalls von [OpenGameArt](https://opengameart.org), im Spiel mit gerechneten K
 
 ## Sprachansagen
 
-Erzeugt mit dem freien Sprachgenerator [Flite](https://github.com/festvox/flite) der Carnegie Mellon University (Stimme `rms`, freie Lizenz im BSD-Stil) und in `tools/stimme.py` verfremdet.
+„Old-school arena FPS announcer voice lines“ von **jkerman**, [Freesound](https://freesound.org/people/jkerman/sounds/718360/), Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Änderungen: in einzelne Ansagen geschnitten, ein- und ausgeblendet, Lautheit angeglichen (`tools/stimme.py`).

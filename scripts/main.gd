@@ -1074,7 +1074,7 @@ func _options() -> void:
 	box.add_child(upd)
 	var b_back := Ui.button("Zurück", _home)
 	box.add_child(b_back)
-	var cr := Ui.label("Musik: Ruskerdax, ShggothSlave, vitalezzz, cinameng (CC0) · Klinge: Mint (CC0) · Figuren: Irondust, Quaternius (CC0) · Umgebung: Poly Haven (CC0) · Alle Quellen: QUELLEN.md auf GitHub", 12, Ui.MUTED)
+	var cr := Ui.label("Musik: Ruskerdax, ShggothSlave, vitalezzz, cinameng (CC0) · Klinge: Mint (CC0) · Ansagen: jkerman (CC BY 4.0) · Figuren: Irondust, Quaternius (CC0) · Umgebung: Poly Haven (CC0) · Alle Quellen: QUELLEN.md auf GitHub", 12, Ui.MUTED)
 	cr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(cr)
 	upd.grab_focus.call_deferred()
@@ -1406,6 +1406,8 @@ func _ended(res: Dictionary) -> void:
 		if int(r.fid) == mine:
 			me_row = r
 	var won := not me_row.is_empty() and _won(res, me_row)
+	if not me_row.is_empty() and mode != "survival":
+		Sfx.say((["VICTORY", "FLAWLESS"] if int(me_row.get("deaths", 1)) == 0 else ["VICTORY"]) if won else ["DEFEAT"])
 	_head(box, "WELLE %d ERREICHT" % int(res.wave) if mode == "survival" else ("SIEG!" if won else "MATCH BEENDET"), 40)
 	var headline := "%s  ·  UNENTSCHIEDEN" % m_str if int(res.get("winner_fid", -1)) < 0 else "%s  ·  %s GEWINNT" % [m_str, str(res.winner).to_upper()]
 	if mode == "survival":

@@ -42,6 +42,7 @@ var _projectiles: Array[Dictionary] = []
 var fx: Fx
 var _sync_t := 0.0
 var _medals := Medals.new()
+var _nemesis := -1  # Wer mich zuletzt ausgeschaltet hat
 var _over := false
 var _was_ads := false
 var _ads_snap_t := 0.0
@@ -121,6 +122,9 @@ func start(cfg: Dictionary) -> void:
 	if controls:
 		controls.set_mouse_captured(true)
 	Sfx.start_music(arena_idx)
+	_nemesis = -1
+	if mode != "range":
+		Sfx.say(["GET READY"])
 
 
 func _spawn_fighter(entry: Dictionary, is_me: bool, spawn_i: int) -> Fighter:
@@ -1071,11 +1075,13 @@ func _show_hit(victim_fid: int, amount: float, flags: int, pos: Vector3) -> void
 	Sfx.play("kill", -2.0, 0.0)
 	Controls.rumble(110, 0.8, 0.9)
 	var first: bool = mode != "range" and is_instance_valid(local_fighter) and local_fighter.kills <= 1 and fighters.all(func(f: Fighter) -> bool: return f == local_fighter or f.kills == 0)
-	var medal := _medals.kill(Time.get_ticks_msec() * 0.001, head, str(local_fighter.weapon().id) if is_instance_valid(local_fighter) else "", first)
+	var medal := _medals.kill(Time.get_ticks_msec() * 0.001, head, str(local_fighter.weapon().id) if is_instance_valid(local_fighter) else "", first, victim_fid == _nemesis)
+	if victim_fid == _nemesis:
+		_nemesis = -1
 	if not medal.is_empty():
 		medal_event.emit(medal)
 		# Die Fanfare tritt hinter die Stimme zurück
-		Sfx.play(medal.sound, -9.0, 0.0)
+		Sfx.play(medal.sound, -9.0 if not medal.say.is_empty() else -2.0, 0.0)
 		Sfx.say(medal.say)
 
 
@@ -1206,6 +1212,8 @@ func _rpc_death_fx(f_id: int, push: Vector3, force: float, effect: int, by: int)
 
 
 func _death_fx(f: Fighter, push: Vector3, force: float, effect := 0, by := -1) -> void:
+	if f.is_local and by != f.fid:
+		_nemesis = by
 	if killcam and f.is_local and by != f.fid and by_fid.has(by):
 		killcam.arm(f, by_fid[by], push, force)
 	var at := f.global_position + Vector3(0, 1.1, 0)

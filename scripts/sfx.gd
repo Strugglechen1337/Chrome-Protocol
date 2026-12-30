@@ -7,8 +7,8 @@ const NAMES := ["pistol", "smg", "shotgun", "rifle", "plasma", "sniper", "railgu
 	"levelup", "xp", "win", "sticker", "ui_tick", "ui_click",
 	"wumms", "wumms_schwer", "medal_1", "medal_2", "medal_3", "medal_low"]
 ## Gesprochene Ansagen (tools/stimme.py)
-const SPOKEN := ["double_kill", "multi_kill", "mega_kill", "monster_kill", "ludicrous_kill", "killing_spree", "rampage", "unstoppable",
-	"godlike", "humiliation", "first_blood", "impressive", "headshot"]
+const SPOKEN := ["get_ready", "victory", "defeat", "flawless", "double_kill", "triple_kill", "quad_kill", "penta_crush", "obliterated",
+	"killstreak", "rampage", "unstoppable", "godlike", "humiliated", "first_blood", "revenge", "epic"]
 const MATCH_MUSIC := ["match1", "match2", "match3"]
 ## Wie weit ein Geräusch trägt (Meter bis zur halben Lautstärke etwa)
 const LOUD := {"step": 3.0, "shell": 2.0, "impact": 5.0, "hit": 5.0, "sniper": 20.0, "railgun": 18.0, "explosion": 20.0, "shotgun": 14.0}

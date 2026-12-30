@@ -268,14 +268,15 @@ func _aim_and_range() -> void:
 	# Kill-Ansagen
 	var m := Medals.new()
 	check.call(m.kill(10.0, false, "rifle", false).is_empty(), "Ein einzelner Abschuss bekommt keine Ansage")
-	check.call(m.kill(12.0, false, "rifle", false).title == "DOUBLE KILL" and m.kill(14.0, false, "rifle", false).title == "MULTI KILL", "Schnelle Abschüsse steigern sich zum Multi Kill")
-	check.call(m.kill(25.0, false, "blade", false).title == "HUMILIATION", "Die Klinge bringt Humiliation, nach Pause zählt die Reihe neu")
+	check.call(m.kill(12.0, false, "rifle", false).title == "DOUBLE KILL" and m.kill(14.0, false, "rifle", false).title == "TRIPLE KILL", "Schnelle Abschüsse steigern sich zum Triple Kill")
+	check.call(m.kill(25.0, false, "blade", false).title == "HUMILIATED", "Die Klinge bringt Humiliated, nach Pause zählt die Reihe neu")
 	var spree := m.kill(40.0, true, "rifle", false)
-	check.call(spree.title == "KILLING SPREE" and spree.sub == "HEADSHOT", "Fünf ohne Aus ergeben eine Serie, der Kopftreffer steht darunter")
-	check.call(spree.say == ["KILLING SPREE", "HEADSHOT"] and spree.say.all(func(t: String) -> bool: return ResourceLoader.exists("res://assets/sfx/say_%s.ogg" % t.to_lower().replace(" ", "_"))), "Serie und Kopftreffer werden gesprochen")
-	check.call((Medals.CHAINS + Medals.SPREES.values() + ["HUMILIATION", "FIRST BLOOD", "IMPRESSIVE", "HEADSHOT"]).all(func(t: String) -> bool: return t.to_lower().replace(" ", "_") in Sfx.SPOKEN), "Jede Ansage hat eine Stimme")
+	check.call(spree.title == "KILLSTREAK" and spree.sub == "HEADSHOT" and spree.say == ["KILLSTREAK"], "Fünf ohne Aus ergeben eine Serie, der Kopftreffer steht stumm darunter")
+	var voiced: Array = Medals.CHAINS + Medals.SPREES.values() + ["HUMILIATED", "FIRST BLOOD", "REVENGE", "EPIC", "GET READY", "VICTORY", "DEFEAT", "FLAWLESS"]
+	check.call(voiced.all(func(t: String) -> bool: return t.to_lower().replace(" ", "_") in Sfx.SPOKEN and ResourceLoader.exists("res://assets/sfx/say_%s.ogg" % t.to_lower().replace(" ", "_"))), "Jede Ansage hat eine Stimme")
 	m.died()
 	check.call(m.kill(41.0, false, "rifle", true).title == "FIRST BLOOD", "Nach dem Aus beginnt alles neu, der erste Abschuss heißt First Blood")
+	check.call(m.kill(60.0, false, "rifle", false, true).title == "REVENGE", "Den eigenen Bezwinger zu erwischen ist Revenge")
 	# Mitführen: Läuft das Ziel zur Seite, geht der Blick ein Stück mit
 	g._aim_last = null
 	g._apply_aim_assist(me, g.fighters[1], 1.0 / 60.0)

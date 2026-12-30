@@ -2,7 +2,9 @@
 
 ## 0.5.7 — Gesprochene Kill-Ansagen
 
-- **Stimme:** Double Kill, Multi Kill, Monster Kill, Headshot, Humiliation und die übrigen Ansagen spricht jetzt eine tiefe Maschinenstimme (auf Englisch). Die Fanfaren sind dafür leiser.
+- **Stimme:** Eine tiefe Ansagerstimme (jkerman, CC BY 4.0) ruft die Abschüsse aus, auf Englisch.
+- **Neue Reihenfolge:** Double, Triple und Quad Kill, Penta Crush, Obliterated; Serien von Killstreak über Rampage und Unstoppable bis Godlike; dazu First Blood, Humiliated (Klinge), Revenge und Epic. Headshot bleibt Schrift mit Fanfare.
+- **Match:** „Get ready“ zum Start, „Victory“, „Defeat“ oder „Flawless“ am Ende.
 
 ## 0.5.6 — Neues Hauptmenü, mehr Wucht
 

@@ -10,6 +10,8 @@ var controls: Controls
 
 var _feed: Array[Dictionary] = []  # {text, t}
 var _radar_pings := {}  # fid -> {pos: Vector3, t: float}
+var _medal := {}
+var _medal_t := 0.0
 var _banner_title := ""
 var _banner_sub := ""
 var _banner_col := Ui.CYAN
@@ -35,6 +37,9 @@ func _ready() -> void:
 	if game:
 		game.kill_event.connect(_on_kill)
 		game.banner_event.connect(_on_banner)
+		game.medal_event.connect(func(m: Dictionary) -> void:
+			_medal = m
+			_medal_t = 2.3)
 		game.hit_event.connect(_on_hit)
 		game.hurt_event.connect(_on_hurt)
 		game.radar_ping.connect(_on_radar_ping)
@@ -67,6 +72,7 @@ func reset() -> void:
 	_feed.clear()
 	_radar_pings.clear()
 	_banner_t = 0.0
+	_medal_t = 0.0
 	_numbers.clear()
 	_hurts.clear()
 	_hit_t = 0.0
@@ -125,6 +131,7 @@ func _on_banner(title_txt: String, sub_txt: String, col: Color) -> void:
 func _process(dt: float) -> void:
 	if not is_visible_in_tree():
 		return
+	_medal_t = maxf(0.0, _medal_t - dt)
 	_banner_t = maxf(0.0, _banner_t - dt)
 	var i := _feed.size() - 1
 	while i >= 0:
@@ -190,7 +197,7 @@ func _draw() -> void:
 				wide = 20.0
 			var gap := minf(46.0, wide + Vector2(me.velocity.x, me.velocity.z).length() * 0.6 * (1.0 - me.ads_t) + _spread * 11.0)
 			var arm := 9.0
-			var col: Color = me.weapon().color.lerp(Color.WHITE, 0.35)
+			var col: Color = Color(1.0, 0.2, 0.15) if game.aim_locked else me.weapon().color.lerp(Color.WHITE, 0.35)
 			# Beim Zielen weicht das Fadenkreuz dem Visier der Waffe
 			var aimed := 0.0 if me.has_scope() or me.weapon().id == "blade" else smoothstep(0.45, 0.85, me.ads_t)
 			var ink := Color(0, 0, 0, 0.55 * (1.0 - aimed))
@@ -208,6 +215,8 @@ func _draw() -> void:
 				draw_circle(Vector2(cx, cy), 5.0, Color(0, 0, 0, 0.65 * aimed), true, -1.0, true)
 				draw_circle(Vector2(cx, cy), 3.2, Color(1.0, 0.23, 0.19, aimed), true, -1.0, true)
 		_draw_hits(f, me, cx, cy)
+	if _medal_t > 0.0 and not replay:
+		_draw_medal(f, cx, cy)
 
 	# Top-center Match Bar
 	var top_w := 450.0
@@ -329,6 +338,24 @@ func _draw_panels(f: Font, me: Fighter, inset: Vector2, w: float, h: float) -> v
 	else:
 		var hint := ("RB Vergrößerung" if me.scoped() else "RB/Y Wechsel") if (controls and controls.device == "pad") else ("Rad / Q Vergrößerung" if me.scoped() else "1-9 / Q Wechsel")
 		draw_string(f, Vector2(wx + 110, wy + 70), hint, HORIZONTAL_ALIGNMENT_RIGHT, 148, 13, Ui.MUTED)
+
+
+## Ansage zum Abschuss: springt groß ins Bild und zieht sich zusammen
+func _draw_medal(f: Font, cx: float, cy: float) -> void:
+	var age := 2.3 - _medal_t
+	var a := clampf(_medal_t * 2.5, 0.0, 1.0)
+	var pop := 1.0 + 0.9 * pow(1.0 - clampf(age / 0.18, 0.0, 1.0), 2.0)
+	var size_ := 58 if _medal.big else 40
+	var ink := Color(0.02, 0.02, 0.05, a)
+	draw_set_transform(Vector2(cx, cy - 205), 0.0, Vector2(pop, pop))
+	var at := Vector2(-450, 0)
+	draw_string_outline(f, at + Vector2(0, 4), _medal.title, HORIZONTAL_ALIGNMENT_CENTER, 900, size_, 14, Color(_medal.col, 0.28 * a))
+	draw_string_outline(f, at, _medal.title, HORIZONTAL_ALIGNMENT_CENTER, 900, size_, 7, ink)
+	draw_string(f, at, _medal.title, HORIZONTAL_ALIGNMENT_CENTER, 900, size_, Color((_medal.col as Color).lerp(Color.WHITE, 0.25), a))
+	if not str(_medal.sub).is_empty():
+		draw_string_outline(f, at + Vector2(0, 32), _medal.sub, HORIZONTAL_ALIGNMENT_CENTER, 900, 22, 5, ink)
+		draw_string(f, at + Vector2(0, 32), _medal.sub, HORIZONTAL_ALIGNMENT_CENTER, 900, 22, Color(Ui.TEXT, a))
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Kinobalken der Kill-Kamera

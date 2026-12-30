@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.4 — Kill-Ansagen, sichtbare Gegner, Hologramm-Power-Ups
+
+- **Kill-Ansagen:** Double, Multi, Mega, Monster und Ludicrous Kill, Serien von Killing Spree bis Godlike, dazu First Blood, Humiliation (Klinge), Impressive und Headshot, mit eigenen Fanfaren.
+- **Gegner besser erkennbar:** Roter Leuchtrand und größere rote Namen, abschaltbar in den Einstellungen. Das Fadenkreuz wird rot, sobald ein Gegner darunter ist.
+- **Zielhilfe spürbar:** Neue Stufe **Stark**, ab jetzt voreingestellt, auch für Touch. Mit der Maus gibt es weiterhin keine.
+- **Power-Ups:** Schwebende, wabernde Hologramme mit Ringen statt bunter Kisten.
+
 ## 0.5.3 — Zielhilfe im Visier, hellere Arenen
 
 - **Kimme und Korn:** Die Zielhilfe (Controller) zieht im Visier jetzt so kräftig wie aus der Hüfte und führt laufende Gegner mit. Ein roter Punkt zeigt, wohin der Schuss geht.

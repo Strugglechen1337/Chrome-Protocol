@@ -14,6 +14,8 @@ const JUMP_SPEED := 8.5
 const GRAVITY := 20.5
 const EYE_HEIGHT := 1.56
 
+static var mark_foes := true  # Einstellung: Gegner leuchten am Rand
+static var viewer: Fighter  # der eigene Runner, aus dessen Sicht Gegner bestimmt werden
 static var hide_names := false  # Im Zielfernrohr zeigt die Optik die Namen
 static var low_gravity := false  # Arena-Ereignis
 
@@ -205,8 +207,8 @@ func _build_avatar() -> void:
 		add_child(body_mesh)
 		name_label = Label3D.new()
 		name_label.text = pname
-		name_label.font_size = 42
-		name_label.outline_size = 8
+		name_label.font_size = 52
+		name_label.outline_size = 12
 		name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		name_label.no_depth_test = false
 		name_label.position = Vector3(0, 2.25, 0)
@@ -631,6 +633,11 @@ func update_remote_visuals(dt: float) -> void:
 		_apply_rotations()
 	_rebuild_weapon_meshes()
 	_animate(dt)
+	if is_instance_valid(body_mesh):
+		var foe := mark_foes and is_instance_valid(viewer) and viewer != self and not viewer.friend(self)
+		body_mesh.mark(foe)
+		if is_instance_valid(name_label) and side_color().a <= 0.0:
+			name_label.modulate = Color("ff5a48") if foe else Data.SKINS[skin_idx].visor
 	if is_instance_valid(name_label):
 		name_label.visible = alive and not hide_names
 		name_label.text = "%s%s  [%d]" % ["BOSS · " if boss else "", pname, ceili(hp + shield)]

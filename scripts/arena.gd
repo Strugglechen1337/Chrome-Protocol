@@ -756,28 +756,17 @@ func _add_pickup(pos: Vector3, kind: String) -> void:
 	pad.material_override = pbr_mat("metal_plate", Color("333e4f"), Vector3(0.8, 0.8, 0.8))
 	pad.position.y = 0.06
 	root.add_child(pad)
-	var item: Node3D
-	if kind == "railgun":
-		item = Gun.create(Data.weapon("railgun"))
-		item.scale = Vector3(1.15, 1.15, 1.15)
-	elif kind == "rocket":
-		item = Gun.create(Data.weapon("rocket"))
-		item.scale = Vector3(1.15, 1.15, 1.15)
-	else:
-		var mi := MeshInstance3D.new()
-		if kind == "health":
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.48, 0.34, 0.48)
-			mi.mesh = bm
-		else:
-			var sm := CylinderMesh.new()
-			sm.top_radius = 0.24
-			sm.bottom_radius = 0.24
-			sm.height = 0.56
-			mi.mesh = sm
-		mi.material_override = neon_mat(col, 2.2)
-		item = mi
-	item.position.y = 1.05
+	var glow := MeshInstance3D.new()
+	var rim := TorusMesh.new()
+	rim.inner_radius = 0.6
+	rim.outer_radius = 0.72
+	glow.mesh = rim
+	glow.material_override = neon_mat(col, 2.0)
+	glow.position.y = 0.12
+	glow.scale.y = 0.25
+	root.add_child(glow)
+	var item := _hologram(kind, col)
+	item.position.y = 1.15
 	root.add_child(item)
 	var light: OmniLight3D = null
 	if quality >= 1:
@@ -788,6 +777,33 @@ func _add_pickup(pos: Vector3, kind: String) -> void:
 		light.position.y = 1.1
 		root.add_child(light)
 	pickups.append({"id": id, "kind": kind, "pos": pos, "mesh": item, "light": light, "active": true, "timer": 0.0})
+
+
+## Schwebendes, waberndes Symbol mit zwei Ringen, dazu Lichtsäule und Leuchtring auf dem Sockel
+func _hologram(kind: String, col: Color) -> Node3D:
+	var holo := Node3D.new()
+	var icon := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.15, 1.15)
+	icon.mesh = quad
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/pickup.gdshader")
+	mat.set_shader_parameter("icon", load("res://assets/pickups/%s.svg" % kind))
+	mat.set_shader_parameter("tint", col)
+	icon.material_override = mat
+	icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holo.add_child(icon)
+	for tilt: float in [0.35, -0.55]:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.66
+		torus.outer_radius = 0.685
+		ring.mesh = torus
+		ring.material_override = neon_mat(col, 2.4)
+		ring.rotation.x = tilt
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holo.add_child(ring)
+	return holo
 
 
 func _build_neon_sector(c1: Color, c2: Color, mode: String) -> void:
@@ -1116,7 +1132,7 @@ func _process(dt: float) -> void:
 				p.light.visible = p.active
 			if p.active:
 				p.mesh.rotation.y = t * 1.9 + float(p.id)
-				p.mesh.position.y = 1.05 + sin(t * 2.6 + float(p.id)) * 0.10
+				p.mesh.position.y = 1.15 + sin(t * 2.6 + float(p.id)) * 0.10
 
 
 # --- Stromausfall ----------------------------------------------------------------

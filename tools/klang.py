@@ -1,6 +1,6 @@
 """Mischt alle Geräusche und die Musik von Chrome Protocol.
 
-python tools/klang.py QUELLORDNER [Gruppe ...]     Gruppen: waffen, wumms, treffer, figur, menue, regen, musik (ohne Angabe: alles)
+python tools/klang.py QUELLORDNER [Gruppe ...]     Gruppen: waffen, wumms, medaillen, treffer, figur, menue, regen, musik (ohne Angabe: alles)
 Echte Aufnahmen (alle CC0, Urheber in QUELLEN.md) treffen auf gerechnete Schichten: Tiefbass für die Wucht, Energie für den Cyberpunk-Klang.
 Mehrere Fassungen heißen NAME_2, NAME_3 ... und werden im Spiel ausgelost. Braucht numpy (steckt in Blenders Python) und ffmpeg.
 """
@@ -139,6 +139,16 @@ def wumms():
     put("wumms_schwer", [hall(drive(mix((thump(260 * k, 55, 0.11, 0.5, 26), 1.0, 0), (thump(105 * k, 30, 0.26, 0.9, 11), 1.1, 0), (crack(0.06, 0.012, 700, 6000), 0.7, 0), (band(noise(0.5) * env(T(0.5), 0.004, 0.12), 60, 900), 0.5, 0.01)), 3.0), 0.6, 0.16, 60, 1800) for k in (1.0, 1.07)], 0.95)
 
 
+def medaillen():
+    """Fanfaren für die Kill-Ansagen, rein gerechnet."""
+    brass = lambda f, sec, dec: band(sum(saw(f * d + 0 * T(sec)) for d in (0.994, 1.0, 1.006)) * env(T(sec), 0.012, dec), 90, 3200)
+    hit = lambda: mix((thump(150, 36, 0.22, 0.8, 14), 1.0, 0), (crack(0.25, 0.05, 1500), 0.4, 0))
+    put("medal_1", [hall(mix((ping((1319, 1976), 0.05, 0.12, 0.5, 0.5), 0.9, 0), (hit(), 0.5, 0)), 0.5, 0.2)], 0.8)
+    put("medal_2", [hall(drive(mix((hit(), 1.0, 0), (top(brass(196, 0.3, 0.12)), 0.55, 0), (top(brass(294, 0.55, 0.22)), 0.7, 0.13)), 1.8), 0.9, 0.28)], 0.9)
+    put("medal_3", [hall(drive(mix((hit(), 1.2, 0), (top(brass(147, 0.25, 0.1)), 0.6, 0), (top(brass(220, 0.25, 0.1)), 0.65, 0.11), (top(brass(294, 0.9, 0.4) + brass(370, 0.9, 0.4) + brass(440, 0.9, 0.4)), 0.9, 0.22), (hit(), 1.0, 0.22)), 2.0), 1.5, 0.32)], 0.95)
+    put("medal_low", [hall(drive(mix((hit(), 1.0, 0), (top(brass(233, 0.3, 0.14)), 0.6, 0.02), (top(brass(175, 0.3, 0.14)), 0.65, 0.2), (top(brass(117, 0.9, 0.35)), 0.8, 0.38)), 2.0), 1.2, 0.3)], 0.9)
+
+
 def treffer():
     put("impact", [mix((take(f"bruch/{a}.ogg", p, sec=0.35), 1.0, 0), (crack(0.08, 0.012, 2500), 0.7, 0), (take(f"metall/{b}.ogg", 1.5, sec=0.3), 0.3, 0)) for a, p, b in (("bfh1_rock_hit_01", 1.2, "metal_hit_05"), ("bfh1_hit_03", 1.3, "metal_hit_01"), ("bfh1_hit_07", 1.2, "metal_hit_04"))], 0.75)
     def whiz(k):
@@ -211,6 +221,6 @@ def musik():
 
 
 if __name__ == "__main__":
-    for f in (waffen, wumms, treffer, figur, menue, regen, musik):
+    for f in (waffen, wumms, medaillen, treffer, figur, menue, regen, musik):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
             f()

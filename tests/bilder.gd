@@ -477,3 +477,35 @@ func hell() -> void:
 	await frames(30)
 	await snap("kimme")
 	Input.action_release("ads")
+
+
+## Gegner mit leuchtendem Rand, Power-Ups als Hologramme und eine Ansage
+func gegner() -> void:
+	for a in [0, 4, 6]:
+		Net.settings.merge({"mode": "dm", "arena": a, "bots": 3}, true)
+		Net.start_match()
+		await frames(5)
+		var g: Node3D = main.game
+		var me: Fighter = g.local_fighter
+		for f: Fighter in g.fighters:
+			f.is_bot = false
+		var i := 0
+		for f: Fighter in g.fighters:
+			if f != me:
+				var to := me.aim_dir() * Vector3(1, 0, 1)
+				f.spawn_at(me.global_position + to.normalized() * (6.0 + i * 6.0) + to.normalized().cross(Vector3.UP) * (i - 1) * 2.2, 0.0)
+				i += 1
+		await frames(30)
+		g.medal_event.emit(Medals.new().kill(1.0, true, "blade", true))
+		await get_tree().create_timer(0.5).timeout
+		await snap("gegner_%d" % a)
+	var p: Dictionary = main.game.arena.pickups[0]
+	var me: Fighter = main.game.local_fighter
+	for k in 4:
+		var q: Dictionary = main.game.arena.pickups.filter(func(x: Dictionary) -> bool: return x.kind == ["health", "shield", "railgun", "rocket"][k]).front()
+		me.spawn_at(q.pos + Vector3(3.2, 0.1, 0), PI * 0.5 - 0.28)
+		me.pitch = -0.12
+		me._apply_rotations()
+		q.active = true
+		await frames(3)
+		await snap("pickup_%d" % k)

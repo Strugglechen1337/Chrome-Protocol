@@ -126,6 +126,7 @@ func _load() -> void:
 		Net.settings.events = bool(c.get_value("rules", "events", true))
 		Net.settings.friends = bool(c.get_value("rules", "friends", true))
 		KillCam.enabled = bool(c.get_value("gfx", "killcam", true))
+		Fighter.mark_foes = bool(c.get_value("gfx", "mark_foes", true))
 		Sfx.volume = float(c.get_value("audio", "sfx", 0.8))
 		Sfx.music = float(c.get_value("audio", "music", 0.45))
 		Controls.vibration = bool(c.get_value("input", "vibration", true))
@@ -133,10 +134,13 @@ func _load() -> void:
 		Controls.mouse_sens = clampf(float(c.get_value("input", "mouse_sens", 1.0)), 0.3, 2.5)
 		Controls.pad_sens = clampf(float(c.get_value("input", "pad_sens", 1.0)), 0.3, 2.5)
 		Controls.invert_y = bool(c.get_value("input", "invert_y", false))
-		if c.has_section_key("input", "aim_assist_level"):
-			Controls.aim_assist_level = clampi(int(c.get_value("input", "aim_assist_level", 1)), 0, 2)
+		if c.has_section_key("input", "aim_level"):
+			Controls.aim_assist_level = clampi(int(c.get_value("input", "aim_level", 3)), 0, 3)
+		elif c.has_section_key("input", "aim_assist_level"):
+			# Früher gespeicherte Stufen gelten nicht mehr, nur ein bewusstes „Aus“ bleibt
+			Controls.aim_assist_level = 0 if int(c.get_value("input", "aim_assist_level", 1)) == 0 else 3
 		else:
-			Controls.aim_assist_level = 1 if bool(c.get_value("input", "aim_assist", true)) else 0
+			Controls.aim_assist_level = 3 if bool(c.get_value("input", "aim_assist", true)) else 0
 		Controls.gyro_ads = bool(c.get_value("input", "gyro_ads", false))
 		Controls.gyro_sens = clampf(float(c.get_value("input", "gyro_sens", 1.0)), 0.3, 2.5)
 		Hud.radar_enabled = bool(c.get_value("hud", "radar", true))
@@ -179,7 +183,7 @@ func _save() -> void:
 	c.set_value("input", "mouse_sens", Controls.mouse_sens)
 	c.set_value("input", "pad_sens", Controls.pad_sens)
 	c.set_value("input", "invert_y", Controls.invert_y)
-	c.set_value("input", "aim_assist_level", Controls.aim_assist_level)
+	c.set_value("input", "aim_level", Controls.aim_assist_level)
 	c.set_value("input", "gyro_ads", Controls.gyro_ads)
 	c.set_value("input", "gyro_sens", Controls.gyro_sens)
 	c.set_value("hud", "radar", Hud.radar_enabled)
@@ -187,6 +191,7 @@ func _save() -> void:
 	c.set_value("gfx", "quality", Arena.quality)
 	c.set_value("gfx", "brightness", Arena.brightness)
 	c.set_value("gfx", "killcam", KillCam.enabled)
+	c.set_value("gfx", "mark_foes", Fighter.mark_foes)
 	c.set_value("gfx", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	c.save(CFG)
 
@@ -1039,7 +1044,15 @@ func _settings(box: Container) -> void:
 			_save())
 		box.add_child(fs)
 
-	_option(box, "Zielhilfe (Pad)", ["Aus", "Diskret (Empf.)", "Standard"], Controls.aim_assist_level, func(i: int) -> void:
+	var foes := CheckButton.new()
+	foes.text = "Gegner hervorheben (roter Rand)"
+	foes.button_pressed = Fighter.mark_foes
+	foes.toggled.connect(func(on: bool) -> void:
+		Fighter.mark_foes = on
+		_save())
+	box.add_child(foes)
+
+	_option(box, "Zielhilfe (Controller, Touch)", ["Aus", "Diskret", "Standard", "Stark (Empf.)"], Controls.aim_assist_level, func(i: int) -> void:
 		Controls.aim_assist_level = i
 		_save())
 

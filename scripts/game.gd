@@ -4,6 +4,7 @@ extends Node3D
 
 signal ended(result: Dictionary)
 signal kill_event(killer: String, victim: String, weapon: String)
+signal medal_event(medal: Dictionary)
 signal banner_event(title: String, subtitle: String, color: Color)
 signal aborted
 signal hit_event(info: Dictionary)  # eigener Treffer: {victim, name, dmg, head, shield, broken, died, pos}
@@ -40,12 +41,13 @@ var local_fighter: Fighter
 var _projectiles: Array[Dictionary] = []
 var fx: Fx
 var _sync_t := 0.0
-var _streak := 0
+var _medals := Medals.new()
 var _over := false
 var _was_ads := false
 var _ads_snap_t := 0.0
 var _aim_friction := 1.0
 var _firing := false
+var aim_locked := false  # Gegner unter dem Fadenkreuz: Es färbt sich rot
 var _aim_last: Fighter = null  # Ziel des letzten Bildes und seine Richtung, zum Mitführen
 var _aim_last_dir := Vector2.ZERO
 var survival_wave := 1
@@ -166,7 +168,7 @@ func stop() -> void:
 	by_fid.clear()
 	_projectiles.clear()
 	fx = null
-	_streak = 0
+	_medals.died()
 	for c in get_children():
 		c.queue_free()
 	arena = null
@@ -250,22 +252,24 @@ func _process(dt: float) -> void:
 	if is_instance_valid(local_fighter):
 		if controls and not paused and local_fighter.alive:
 			# Ziel-Verlangsamung (Friction) vor dem Lesen des rechten Sticks berechnen
-			var target: Fighter = _find_aim_target(local_fighter) if Controls.aim_assist_level > 0 and controls.device == "pad" else null
+			var target: Fighter = _find_aim_target(local_fighter) if Controls.aim_assist_level > 0 and controls.device != "keys" else null
 			_aim_friction = _compute_aim_friction(local_fighter, target)
 			var look := controls.read_look(dt, local_fighter.look_scale(), _aim_friction, local_fighter.ads)
 			local_fighter.yaw = wrapf(local_fighter.yaw + look.x, -PI, PI)
 			local_fighter.pitch = clampf(local_fighter.pitch + look.y, -1.38, 1.38)
 			local_fighter.hold_down(look.y)
 			# Diskrete Zielhilfe (nur bei aktiver Stick-Eingabe oder kurzem ADS-Einschwenken)
-			if target and Controls.aim_assist_level > 0 and controls.device == "pad":
+			if target and Controls.aim_assist_level > 0 and controls.device != "keys":
 				_apply_aim_assist(local_fighter, target, dt)
 			else:
 				_aim_last = null
 			local_fighter._apply_rotations()
 		local_fighter.update_local_visuals(dt)
+		Fighter.viewer = local_fighter
+		aim_locked = local_fighter.alive and _on_target(local_fighter)
 		Fighter.hide_names = local_fighter.scoped() or (killcam and killcam.active)
 		if not local_fighter.alive:
-			_streak = 0
+			_medals.died()
 
 
 func _physics_process(dt: float) -> void:
@@ -282,7 +286,7 @@ func _physics_process(dt: float) -> void:
 	elif is_instance_valid(local_fighter) and controls and not paused:
 		local_cmd = controls.read_frame(dt, local_fighter.look_scale(), false)
 		var now_ads := bool(local_cmd.ads)
-		if now_ads and not _was_ads and controls.device == "pad" and Controls.aim_assist_level > 0:
+		if now_ads and not _was_ads and controls.device != "keys" and Controls.aim_assist_level > 0:
 			_ads_snap_t = 0.14
 		_was_ads = now_ads
 		_ads_snap_t = maxf(0.0, _ads_snap_t - dt)
@@ -332,10 +336,10 @@ func _find_aim_target(f: Fighter) -> Fighter:
 ## Fangkegel in Grad: aus der Hüfte weit, im Visier eng, mit der Vergrößerung kleiner
 func _aim_cone(f: Fighter) -> float:
 	var zoomed := f.cam.fov / 78.0 if is_instance_valid(f.cam) else 1.0
-	var strong := Controls.aim_assist_level == 2
+	var level := clampi(Controls.aim_assist_level, 0, 3)
 	if f.ads:
-		return (10.0 if strong else 8.0) * zoomed
-	return 11.0 if strong else 9.0
+		return float([8.0, 8.0, 10.0, 12.0][level]) * zoomed
+	return [9.0, 9.0, 11.0, 14.0][level]
 
 
 func _compute_aim_friction(f: Fighter, target: Fighter) -> float:
@@ -347,7 +351,7 @@ func _compute_aim_friction(f: Fighter, target: Fighter) -> float:
 	var outer := _aim_cone(f) + (0.0 if f.scoped() else rad_to_deg(atan(0.45 / maxf(1.4, eye.distance_to(target.eye_pos())))))
 	var inner := outer * 0.42
 	var t := 1.0 - smoothstep(inner, outer, ang)
-	var min_scale := 0.58 if Controls.aim_assist_level == 1 else 0.48
+	var min_scale: float = [1.0, 0.58, 0.48, 0.35][clampi(Controls.aim_assist_level, 0, 3)]
 	return lerpf(1.0, min_scale, t)
 
 
@@ -366,27 +370,40 @@ func _apply_aim_assist(f: Fighter, best: Fighter, dt: float) -> void:
 	var want_yaw := atan2(-target_v.x, -target_v.z)
 	var flat := Vector2(target_v.x, target_v.z).length()
 	var want_pitch := clampf(atan2(target_v.y, maxf(0.1, flat)), -1.35, 1.35)
-	var strong := Controls.aim_assist_level == 2
+	var level := clampi(Controls.aim_assist_level, 0, 3)
 	# Mitführen: ein Teil der Bewegung des Ziels wird übernommen, am stärksten aus der Hüfte
 	var want := Vector2(want_yaw, want_pitch)
 	if best == _aim_last and not f.scoped():
-		var share := 0.6 if strong else 0.4
+		var share: float = [0.0, 0.4, 0.6, 0.85][level]
 		var step := 2.0 * dt
 		f.yaw = wrapf(f.yaw + clampf(angle_difference(_aim_last_dir.x, want.x) * share, -step, step), -PI, PI)
 		f.pitch = clampf(f.pitch + clampf((want.y - _aim_last_dir.y) * share, -step, step), -1.38, 1.38)
 	_aim_last = best
 	_aim_last_dir = want
-	var base_pull := 1.85 if strong else 0.95
+	var base_pull: float = [0.0, 0.95, 1.85, 4.0][level]
 	# Kimme und Korn verdecken viel, darum hilft das Visier so kräftig wie die Hüfte; das Zielfernrohr bleibt ruhig
 	var mult := (0.65 if f.scoped() else ((3.2 if _firing else 2.4) if f.ads else (2.6 if _firing else 1.8))) * clampf(active_input * 1.6, 0.0, 1.0)
 	if _ads_snap_t > 0.0:
 		# Ganz sanfter Einschwenk-Impuls beim Anvisieren innerhalb eines engen 3.5°-Kegels
 		var ang := rad_to_deg(acos(clampf(f.aim_dir().dot(target_v.normalized()), -1.0, 1.0)))
 		if ang < (3.6 if f.scoped() else 6.0) and f.ads:
-			mult = maxf(mult, 2.2 if Controls.aim_assist_level == 1 else 3.4)
+			mult = maxf(mult, 2.2 if level == 1 else 3.4)
 	var k := 1.0 - exp(-base_pull * mult * dt)
 	f.yaw = lerp_angle(f.yaw, want_yaw, clampf(k, 0.0, 0.14))
 	f.pitch = lerpf(f.pitch, want_pitch, clampf(k * 0.75, 0.0, 0.10))
+
+
+func _on_target(f: Fighter) -> bool:
+	var eye := f.eye_pos()
+	var fwd := f.aim_dir()
+	for other in fighters:
+		if other == f or not other.alive or f.friend(other):
+			continue
+		var to := (other.eye_pos() - Vector3(0, 0.45, 0)) - eye
+		var dist := to.length()
+		if dist > 0.5 and fwd.dot(to / dist) > cos(atan(0.55 / dist)) and _clear_line(eye, eye + to):
+			return true
+	return false
 
 
 func _clear_line(from: Vector3, to: Vector3) -> bool:
@@ -1053,11 +1070,11 @@ func _show_hit(victim_fid: int, amount: float, flags: int, pos: Vector3) -> void
 		return
 	Sfx.play("kill", -2.0, 0.0)
 	Controls.rumble(110, 0.8, 0.9)
-	_streak += 1
-	if _streak >= 2:
-		var t: String = ["DOPPEL-KILL", "TRIPLE-KILL"][_streak - 2] if _streak < 4 else "CYBER-DOMINANZ  %d×" % _streak
-		banner_event.emit(t, "", Ui.MAGENTA)
-		Sfx.play("streak", -5.0, 0.0)
+	var first: bool = mode != "range" and is_instance_valid(local_fighter) and local_fighter.kills <= 1 and fighters.all(func(f: Fighter) -> bool: return f == local_fighter or f.kills == 0)
+	var medal := _medals.kill(Time.get_ticks_msec() * 0.001, head, str(local_fighter.weapon().id) if is_instance_valid(local_fighter) else "", first)
+	if not medal.is_empty():
+		medal_event.emit(medal)
+		Sfx.play(medal.sound, -1.0, 0.0)
 
 
 @rpc("authority", "call_remote", "reliable")

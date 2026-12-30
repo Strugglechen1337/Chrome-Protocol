@@ -28,6 +28,8 @@ var _glow_mat: StandardMaterial3D
 var _glow_t := 0.0
 var _flinch := Vector2.ZERO
 var _stickers: Array[Node] = []
+var _marked := false  # Gegner: Rand leuchtet
+static var _foe_mat: ShaderMaterial
 
 
 ## Dreht nur die Beine in Laufrichtung, der Oberkörper zielt weiter nach vorn und folgt dem Blick nach oben und unten.
@@ -152,7 +154,7 @@ func aim(pitch: float, dt: float) -> void:
 		_glow_mat.albedo_color.a = _glow_t * _glow_t
 		if _glow_t <= 0.0:
 			for m in _meshes:
-				m.material_overlay = null
+				m.material_overlay = _base_overlay()
 
 
 func fire() -> void:
@@ -163,6 +165,24 @@ func fire() -> void:
 
 func muzzle_point() -> Vector3:
 	return _gun.global_transform * _gun.muzzle if is_instance_valid(_gun) else global_position + Vector3(0, 1.3, 0)
+
+
+func _base_overlay() -> Material:
+	if not _marked:
+		return null
+	if not _foe_mat:
+		_foe_mat = ShaderMaterial.new()
+		_foe_mat.shader = load("res://shaders/foe.gdshader")
+	return _foe_mat
+
+
+func mark(on: bool) -> void:
+	if on == _marked:
+		return
+	_marked = on
+	if _glow_t <= 0.0:
+		for m in _meshes:
+			m.material_overlay = _base_overlay()
 
 
 ## Treffer aufleuchten lassen und zusammenzucken; from: Richtung, aus der es kam (Welt)

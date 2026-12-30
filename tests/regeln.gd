@@ -265,6 +265,15 @@ func _aim_and_range() -> void:
 		g._apply_aim_assist(me, g.fighters[1], 1.0 / 60.0)
 	check.call(rad_to_deg(absf(angle_difference(me.yaw, sighted))) > 2.0, "Im Visier mit Kimme und Korn zieht die Zielhilfe aufs Ziel (%.1f Grad)" % rad_to_deg(absf(angle_difference(me.yaw, sighted))))
 	me.ads = false
+	# Kill-Ansagen
+	var m := Medals.new()
+	check.call(m.kill(10.0, false, "rifle", false).is_empty(), "Ein einzelner Abschuss bekommt keine Ansage")
+	check.call(m.kill(12.0, false, "rifle", false).title == "DOUBLE KILL" and m.kill(14.0, false, "rifle", false).title == "MULTI KILL", "Schnelle Abschüsse steigern sich zum Multi Kill")
+	check.call(m.kill(25.0, false, "blade", false).title == "HUMILIATION", "Die Klinge bringt Humiliation, nach Pause zählt die Reihe neu")
+	var spree := m.kill(40.0, true, "rifle", false)
+	check.call(spree.title == "KILLING SPREE" and spree.sub == "HEADSHOT", "Fünf ohne Aus ergeben eine Serie, der Kopftreffer steht darunter")
+	m.died()
+	check.call(m.kill(41.0, false, "rifle", true).title == "FIRST BLOOD", "Nach dem Aus beginnt alles neu, der erste Abschuss heißt First Blood")
 	# Mitführen: Läuft das Ziel zur Seite, geht der Blick ein Stück mit
 	g._aim_last = null
 	g._apply_aim_assist(me, g.fighters[1], 1.0 / 60.0)

@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/titel.jpg" alt="Chrome Protocol: Gefecht im Neon-Sektor 07" width="100%"></p>
 
-<h1 align="center">CHROME PROTOCOL</h1>
+<p align="center"><img src="docs/logo.png" alt="Chrome Protocol" width="720"></p>
 
 <p align="center">
 <b>Cyberpunk-Arena-Shooter für Windows, Linux und Android, auch für den AYN Thor.</b><br>

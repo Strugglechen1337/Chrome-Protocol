@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 — Sprengfässer und neues Logo
+
+- **Fässer explodieren:** Ein Treffer genügt. Die Explosion verletzt alle im Umkreis von 5 m, zündet Nachbarfässer und zählt für den Schützen. Nach 25 Sekunden steht das Fass wieder da.
+- **Neues Logo** im Hauptmenü.
+
 ## 0.5.9 — Waffen bewegen sich beim Laufen
 
 - **Gang:** Die Waffe schwingt im Takt der Schritte, sackt bei jedem Auftreten ab und rollt mit. Schwere Waffen schwingen weiter aus.

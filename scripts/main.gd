@@ -622,10 +622,12 @@ func _home() -> void:
 	var box := _page(470)
 	at_home = true
 	box.add_theme_constant_override("separation", 6)
-	var logo := VBoxContainer.new()
-	logo.add_theme_constant_override("separation", -20)
-	for word: String in ["CHROME", "PROTOCOL"]:
-		logo.add_child(Ui.title(word, 68))
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	logo.custom_minimum_size = Vector2(440, 156)
 	box.add_child(logo)
 	box.add_child(Ui.label("C Y B E R P U N K   A R E N A", 14, Ui.MUTED))
 	var gap := Control.new()

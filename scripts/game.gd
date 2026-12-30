@@ -39,6 +39,10 @@ var fighters: Array[Fighter] = []
 var by_fid := {}
 var local_fighter: Fighter
 var _projectiles: Array[Dictionary] = []
+var _fuses: Array = []  # Kettenreaktion: [Fass, Sekunden bis zur Zündung, Schütze]
+const BARREL_DAMAGE := 110.0
+const BARREL_RADIUS := 5.0
+const BARREL_BACK := 25.0  # Sekunden, bis ein Fass wieder dasteht
 var fx: Fx
 var _sync_t := 0.0
 var _medals := Medals.new()
@@ -76,6 +80,7 @@ func start(cfg: Dictionary) -> void:
 	active = true
 	paused = false
 	_over = false
+	_fuses.clear()
 	mode = str(cfg.get("mode", "dm"))
 	arena_idx = int(cfg.get("arena", 0))
 	diff = int(cfg.get("diff", 1))
@@ -145,6 +150,9 @@ func _on_late_player(entry: Dictionary) -> void:
 	if not active or not Net.is_host():
 		return
 	_add_late_fighter.rpc(entry)
+	for i in arena.barrels.size():
+		if not arena.barrels[i].on:
+			_rpc_barrel.rpc_id(int(entry.peer), i, false, true)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -438,6 +446,7 @@ func _step_views(dt: float) -> void:
 
 
 func _host_step(dt: float, local_cmd: Dictionary) -> void:
+	_step_barrels(dt)
 	if _events:
 		_event_wait -= dt
 		if _event_wait <= 0.0:
@@ -706,6 +715,7 @@ func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
 	# Strahlwaffen und Klinge. Jede Spur trägt mit, was sie getroffen hat: [Ziel, Art, Normale, Figur]
 	var tracers: Array = []
 	var hits := {}  # Figur -> [Schaden, Kopf, Ort]; Schrot zählt als ein Treffer
+	var shot_barrels := {}
 	for i in int(w.pellets):
 		var dir := _spread_dir(base_dir, spread)
 		var end := origin + dir * float(w.range)
@@ -725,6 +735,8 @@ func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
 			tracers.append([hit_pos, 4 if head else (3 if col_obj.shield > 0.0 else 2), res.normal, col_obj.fid])
 		else:
 			tracers.append([hit_pos, 1, res.normal, 0])
+			if col_obj.has_meta("barrel"):
+				shot_barrels[int(col_obj.get_meta("barrel"))] = true
 
 	_play_shot_fx(shooter.fid, shooter.weapon_idx, tracers)
 	if Net.online:
@@ -733,6 +745,8 @@ func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
 		shooter.hit_shots += 1
 	for victim: Fighter in hits:
 		_damage_fighter(victim, shooter, hits[victim][0], str(w.name), hits[victim][1], hits[victim][2])
+	for b: int in shot_barrels:
+		_blow_barrel(b, shooter)
 
 
 func _spread_dir(dir: Vector3, spread: float) -> Vector3:
@@ -899,6 +913,63 @@ func _burst(p: Dictionary, impact: Vector3, hit: Dictionary, owner: Fighter) -> 
 			var mult := (0.35 if w.projectile == "rocket" else 0.45) if f == owner else 1.0
 			if f != owner or d < radius * (0.5 if w.projectile == "rocket" else 0.65):
 				_damage_fighter(f, owner, float(w.damage) * falloff * mult, str(w.name), false, f.body_point(center))
+	if not hit.is_empty() and hit.collider.has_meta("barrel"):
+		_blow_barrel(int(hit.collider.get_meta("barrel")), owner)
+	for b in arena.barrels.size():
+		if arena.barrels[b].on and center.distance_to(arena.barrels[b].pos) <= radius and _clear_line(center, arena.barrels[b].pos + Vector3(0, 0.7, 0)):
+			_fuses.append([b, 0.12, owner.fid])
+
+
+## Nur der Gastgeber: Ein getroffenes Fass explodiert, der Schütze bekommt die Abschüsse
+func _blow_barrel(i: int, by: Fighter) -> void:
+	if _over or not arena.barrels[i].on:
+		return
+	_rpc_barrel(i, false, false)
+	if Net.online:
+		_rpc_barrel.rpc(i, false, false)
+	arena.barrels[i].t = BARREL_BACK
+	var center: Vector3 = arena.barrels[i].pos
+	var top := center + Vector3(0, 0.7, 0)
+	for f in fighters:
+		if not f.alive:
+			continue
+		var body := f.body_point(center)
+		var d := body.distance_to(center)
+		if d <= BARREL_RADIUS and (_clear_line(top, body) or _clear_line(top, f.eye_pos())):
+			var falloff := clampf(1.0 - 0.65 * maxf(0.0, d - 1.5) / (BARREL_RADIUS - 1.5), 0.35, 1.0)
+			_damage_fighter(f, by, BARREL_DAMAGE * falloff * (0.5 if f == by else 1.0), "Sprengfass", false, body)
+	for o in arena.barrels.size():
+		if arena.barrels[o].on and center.distance_to(arena.barrels[o].pos) <= BARREL_RADIUS:
+			_fuses.append([o, 0.15, by.fid if by else -1])
+
+
+func _step_barrels(dt: float) -> void:
+	for n in range(_fuses.size() - 1, -1, -1):
+		_fuses[n][1] -= dt
+		if _fuses[n][1] <= 0.0:
+			var fuse: Array = _fuses.pop_at(n)
+			_blow_barrel(fuse[0], by_fid.get(fuse[2], null))
+	for i in arena.barrels.size():
+		var b: Dictionary = arena.barrels[i]
+		if b.on:
+			continue
+		b.t -= dt
+		# Nicht in jemandem auftauchen
+		if b.t <= 0.0 and not fighters.any(func(f: Fighter) -> bool: return f.alive and f.global_position.distance_to(b.pos) < 1.8):
+			_rpc_barrel(i, true, false)
+			if Net.online:
+				_rpc_barrel.rpc(i, true, false)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_barrel(i: int, on: bool, quiet: bool) -> void:
+	if not active or i < 0 or i >= arena.barrels.size():
+		return
+	arena.set_barrel(i, on)
+	if not on and not quiet:
+		var at: Vector3 = arena.barrels[i].pos
+		_explode_fx(at, Color("ff7a1e"), BARREL_RADIUS)
+		fx.sparks(at, Vector3.UP, Color("ffc540"), 40, 10.0, 1.0, 0.9)
 
 
 func _can_damage(victim: Fighter, attacker: Fighter) -> bool:

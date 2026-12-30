@@ -14,7 +14,7 @@ signal host_moved(ready_now: bool)  # Der Gastgeber ist weg, ein Mitspieler füh
 const PORT := 47820
 const FIND_PORT := 47821
 const MAX_PLAYERS := 8
-const MAGIC := "CHROMEPROT4"
+const MAGIC := "CHROMEPROT5"
 const VOTE_TIME := 20.0
 
 var map_votes := {}

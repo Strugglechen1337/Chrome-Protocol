@@ -10,6 +10,7 @@ var spawns: Array[Dictionary] = []
 var waypoints: Array[Vector3] = []
 var jump_pads: Array[Dictionary] = []
 var pickups: Array[Dictionary] = []
+var barrels: Array[Dictionary] = []  # Sprengfässer: {body, pos, on, t}
 var holo_rings: Array[Node3D] = []
 var deadly := false  # Wer herunterfällt, stirbt
 var bounds := Rect2(-28, -28, 56, 56)  # Spielfläche für die Wegsuche (x, z)
@@ -619,11 +620,22 @@ func _add_prop(model_name: String, pos: Vector3, rot_y_deg := 0.0, col_size := V
 		body.add_child(col)
 		body.add_child(inst)
 		add_child(body)
+		if model_name == "barrel":
+			body.set_meta("barrel", barrels.size())
+			barrels.append({"body": body, "pos": pos + Vector3(0, 0.6, 0), "on": true, "t": 0.0})
 		return body
 	inst.position = pos
 	inst.rotation_degrees = Vector3(0, rot_y_deg, 0)
 	add_child(inst)
 	return inst
+
+
+## Ein gesprengtes Fass verschwindet samt Kollision, bis es zurückkommt
+func set_barrel(i: int, on: bool) -> void:
+	var b: Dictionary = barrels[i]
+	b.on = on
+	b.body.visible = on
+	b.body.collision_layer = 1 if on else 0
 
 
 func _add_led_tube(pos: Vector3, sz: Vector3, col: Color, energy := 2.6) -> void:

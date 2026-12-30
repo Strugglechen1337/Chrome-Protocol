@@ -76,6 +76,21 @@ func run() -> void:
 			var lost := 150.0 - f[2].hp - f[2].shield
 			check.call(absf(lost - minf(150.0, float(Data.WEAPONS[wi].damage) * (1.3 if Data.WEAPONS[wi].id == "rocket" else 1.0))) < 0.5, "%s: Volltreffer in %.1f m macht vollen Schaden (%.0f)" % [Data.WEAPONS[wi].name, h, lost])
 
+	# Sprengfässer (Arena 0): ein Schuss genügt, das Nachbarfass geht mit hoch
+	check.call(g.arena.barrels.size() == 3, "Arena 0 hat drei Fässer (%d)" % g.arena.barrels.size())
+	f[0].spawn_at(Vector3(-8.4, 0.05, 12), 0.0)
+	f[2].spawn_at(Vector3(-6.4, 0.05, 3.6), 0.0)
+	await frames(2)
+	g._spawn_projectile_fx(9, f[0].fid, Data.index("plasma"), Vector3(-8.4, 0.6, 1.0), Vector3(0, 0, 1))
+	await frames(30)
+	check.call(not g.arena.barrels[0].on and not g.arena.barrels[1].on, "Getroffenes Fass und Nachbar explodieren")
+	check.call(g.arena.barrels[2].on, "Fernes Fass bleibt stehen")
+	check.call(not f[2].alive or f[2].hp + f[2].shield < 150.0, "Fass verletzt, wer danebensteht")
+	g.arena.barrels[0].t = 0.0
+	g.arena.barrels[1].t = 0.0
+	await frames(5)
+	check.call(g.arena.barrels[0].on and g.arena.barrels[0].body.collision_layer == 1, "Fässer kommen zurück")
+
 	f[2].spawn_at(Vector3(-20, 0.05, 8), 0.0)
 	await frames(2)
 	g._spawn_projectile_fx(2, f[0].fid, Data.index("rocket"), Vector3(-22.5, 1.0, 11), Vector3(0, -1, 0))

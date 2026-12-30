@@ -4,7 +4,8 @@ extends Node
 const NAMES := ["pistol", "smg", "shotgun", "rifle", "plasma", "sniper", "railgun", "rocket", "blade",
 	"explosion", "plasma_hit", "impact", "whiz", "shell", "hit", "headshot", "hit_shield", "shield_break", "kill", "streak", "death",
 	"hurt", "hurt_shield", "step", "land", "jump", "dash", "jumppad", "pickup", "mag_out", "mag_in", "bolt", "draw", "zoom",
-	"levelup", "xp", "win", "sticker", "ui_tick", "ui_click"]
+	"levelup", "xp", "win", "sticker", "ui_tick", "ui_click",
+	"wumms", "wumms_schwer"]
 const MATCH_MUSIC := ["match1", "match2", "match3"]
 ## Wie weit ein Geräusch trägt (Meter bis zur halben Lautstärke etwa)
 const LOUD := {"step": 3.0, "shell": 2.0, "impact": 5.0, "hit": 5.0, "sniper": 20.0, "railgun": 18.0, "explosion": 20.0, "shotgun": 14.0}

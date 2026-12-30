@@ -12,8 +12,8 @@ const STAND := {
 	"blade": [Vector3(0.17, -0.19, -0.42), Vector3.ZERO]}
 ## Rückstoß: Weg nach hinten (m), Hochschlag (Grad), Verreißen (Grad), wie schnell die Waffe zurückkommt (1/s)
 const RECOIL := {
-	"pistol": [0.040, 8.5, 1.6, 13.0], "smg": [0.020, 1.3, 1.0, 17.0], "shotgun": [0.105, 9.5, 3.0, 6.5], "rifle": [0.030, 1.9, 1.2, 14.0],
-	"plasma": [0.046, 3.4, 1.4, 10.0], "sniper": [0.125, 8.0, 2.6, 5.0], "railgun": [0.135, 7.5, 3.2, 4.6], "rocket": [0.120, 7.0, 3.4, 4.6], "blade": [-0.02, 0.0, 1.0, 9.0]}
+	"pistol": [0.062, 12.5, 2.4, 12.0], "smg": [0.034, 2.3, 1.7, 17.0], "shotgun": [0.150, 14.0, 4.2, 6.0], "rifle": [0.052, 3.3, 2.0, 14.0],
+	"plasma": [0.075, 5.6, 2.2, 10.0], "sniper": [0.165, 12.0, 3.6, 4.6], "railgun": [0.175, 11.5, 4.2, 4.3], "rocket": [0.160, 10.5, 4.6, 4.3], "blade": [-0.02, 0.0, 1.0, 9.0]}
 ## Festes Muster statt Zufall: So wandert die Waffe bei Dauerfeuer ruhig hin und her
 const DRIFT := [0.35, -0.55, 0.7, -0.2, -0.8, 0.5, 0.15, -0.6, 0.9, -0.4]
 ## Wo die linke Hand stützt und wo sie beim Nachladen zugreift
@@ -105,17 +105,17 @@ func _show_flash(dt: float) -> void:
 	if _flash.is_empty():
 		return
 	_flash_t = maxf(0.0, _flash_t - dt)
-	var big := clampf(0.5 + float(Data.weapon(gun.shape).recoil) * 7.0, 0.55, 1.4)
+	var big := clampf(0.75 + float(Data.weapon(gun.shape).recoil) * 8.0, 0.85, 1.9)
 	for i in 3:
 		var m := _flash[i]
 		m.visible = _flash_t > 0.0
 		if not m.visible:
 			continue
-		var k := _flash_t / 0.055
+		var k := _flash_t / 0.07
 		var length := (0.17 if i == 0 else 0.2) * big * (0.7 + 0.5 * k)
 		m.position = gun.muzzle + (Vector3(0, 0, -0.02) if i == 0 else Vector3(0, 0, -length))
 		m.scale = Vector3.ONE * length
-		m.set_instance_shader_parameter("power", 3.6 * k)
+		m.set_instance_shader_parameter("power", 4.6 * k)
 
 
 ## Panzerplatten in der Farbe der Figur, dazu Gummi, Stahl und Leuchtstreifen
@@ -164,7 +164,7 @@ func fire(strength: float) -> void:
 	if not gun:
 		return
 	_load = minf(_load + strength, 1.35)
-	_force_v += 32.0 * strength
+	_force_v += 44.0 * strength
 	_drift_to = DRIFT[_shots % DRIFT.size()]
 	_shots += 1
 	_still = 0.0
@@ -172,7 +172,7 @@ func fire(strength: float) -> void:
 	if gun.shape == "blade":
 		_slash = 1.0
 		_side = -_side
-	_flash_t = 0.055
+	_flash_t = 0.07
 	for m in _flash:
 		m.set_instance_shader_parameter("seed", randf())
 

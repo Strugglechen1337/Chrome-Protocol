@@ -45,6 +45,9 @@ var _over := false
 var _was_ads := false
 var _ads_snap_t := 0.0
 var _aim_friction := 1.0
+var _firing := false
+var _aim_last: Fighter = null  # Ziel des letzten Bildes und seine Richtung, zum Mitführen
+var _aim_last_dir := Vector2.ZERO
 var survival_wave := 1
 var _survival_delay := 2.0
 var hill_pos := Vector3.ZERO
@@ -256,6 +259,8 @@ func _process(dt: float) -> void:
 			# Diskrete Zielhilfe (nur bei aktiver Stick-Eingabe oder kurzem ADS-Einschwenken)
 			if target and Controls.aim_assist_level > 0 and controls.device == "pad":
 				_apply_aim_assist(local_fighter, target, dt)
+			else:
+				_aim_last = null
 			local_fighter._apply_rotations()
 		local_fighter.update_local_visuals(dt)
 		Fighter.hide_names = local_fighter.scoped() or (killcam and killcam.active)
@@ -282,6 +287,7 @@ func _physics_process(dt: float) -> void:
 		_was_ads = now_ads
 		_ads_snap_t = maxf(0.0, _ads_snap_t - dt)
 		local_fighter.ads = now_ads
+		_firing = bool(local_cmd.fire)
 		if local_fighter.ads and local_fighter.has_scope() and int(local_cmd.weapon_step) != 0:
 			# Im Zielfernrohr stellt die Wechseltaste die Vergrößerung um
 			var z := posmod(local_fighter.zoom + 1, 2) if int(local_cmd.weapon_step) > 0 else 0
@@ -306,21 +312,30 @@ func _find_aim_target(f: Fighter) -> Fighter:
 	var eye := f.eye_pos()
 	var fwd := f.aim_dir()
 	var best: Fighter = null
-	var zoomed := f.cam.fov / 78.0 if is_instance_valid(f.cam) else 1.0
-	var cone_deg := (5.8 if Controls.aim_assist_level == 1 else 7.2) * zoomed
-	var best_dot := cos(deg_to_rad(cone_deg))
+	var cone_deg := _aim_cone(f)
+	var best_dot := -1.0
 	for other in fighters:
 		if other == f or not other.alive or f.friend(other):
 			continue
 		var to := (other.eye_pos() - Vector3(0, 0.32, 0)) - eye
 		var dist := to.length()
-		if dist > (105.0 if f.has_scope() else 40.0) or dist < 1.4:
+		if dist > (105.0 if f.has_scope() else 55.0) or dist < 1.4:
 			continue
 		var d := fwd.dot(to / dist)
-		if d > best_dot and _clear_line(eye, eye + to):
+		# Nahe Gegner füllen mehr vom Bild, also darf der Kegel dort um ihre Breite größer sein
+		if d > best_dot and d > cos(deg_to_rad(cone_deg) + (0.0 if f.ads else atan(0.45 / dist))) and _clear_line(eye, eye + to):
 			best_dot = d
 			best = other
 	return best
+
+
+## Fangkegel in Grad: aus der Hüfte weit, im Visier eng, mit der Vergrößerung kleiner
+func _aim_cone(f: Fighter) -> float:
+	var zoomed := f.cam.fov / 78.0 if is_instance_valid(f.cam) else 1.0
+	var strong := Controls.aim_assist_level == 2
+	if f.ads:
+		return (7.2 if strong else 5.8) * zoomed
+	return 11.0 if strong else 9.0
 
 
 func _compute_aim_friction(f: Fighter, target: Fighter) -> float:
@@ -329,9 +344,8 @@ func _compute_aim_friction(f: Fighter, target: Fighter) -> float:
 	var eye := f.eye_pos()
 	var to := ((target.eye_pos() - Vector3(0, 0.32, 0)) - eye).normalized()
 	var ang := rad_to_deg(acos(clampf(f.aim_dir().dot(to), -1.0, 1.0)))
-	var zoomed := f.cam.fov / 78.0 if is_instance_valid(f.cam) else 1.0
-	var inner := 2.4 * zoomed
-	var outer := 5.8 * zoomed
+	var outer := _aim_cone(f) + (0.0 if f.ads else rad_to_deg(atan(0.45 / maxf(1.4, eye.distance_to(target.eye_pos())))))
+	var inner := outer * 0.42
 	var t := 1.0 - smoothstep(inner, outer, ang)
 	var min_scale := 0.58 if Controls.aim_assist_level == 1 else 0.48
 	return lerpf(1.0, min_scale, t)
@@ -340,7 +354,11 @@ func _compute_aim_friction(f: Fighter, target: Fighter) -> float:
 func _apply_aim_assist(f: Fighter, best: Fighter, dt: float) -> void:
 	# Diskret: ohne Stick-Bewegung (und ohne frischen LT-Druck) zieht die Kamera niemals von allein
 	var active_input := controls.last_stick_activity if controls else 0.0
+	# Feuern ist auch eine Eingabe: Wer stehend schießt, bekommt die Hilfe ebenfalls
+	if _firing:
+		active_input = maxf(active_input, 0.6)
 	if active_input < 0.08 and _ads_snap_t <= 0.0:
+		_aim_last = null
 		return
 	var eye := f.eye_pos()
 	# Zielt auf den Oberkörper (nicht Kopf), damit Kopftreffer verdient bleiben
@@ -348,12 +366,22 @@ func _apply_aim_assist(f: Fighter, best: Fighter, dt: float) -> void:
 	var want_yaw := atan2(-target_v.x, -target_v.z)
 	var flat := Vector2(target_v.x, target_v.z).length()
 	var want_pitch := clampf(atan2(target_v.y, maxf(0.1, flat)), -1.35, 1.35)
-	var base_pull := 0.95 if Controls.aim_assist_level == 1 else 1.85
-	var mult := (0.65 if f.scoped() else (1.25 if f.ads else 0.85)) * clampf(active_input * 1.6, 0.0, 1.0)
+	var strong := Controls.aim_assist_level == 2
+	# Mitführen: ein Teil der Bewegung des Ziels wird übernommen, am stärksten aus der Hüfte
+	var want := Vector2(want_yaw, want_pitch)
+	if best == _aim_last and not f.scoped():
+		var share := (0.6 if strong else 0.4) * (0.6 if f.ads else 1.0)
+		var step := 2.0 * dt
+		f.yaw = wrapf(f.yaw + clampf(angle_difference(_aim_last_dir.x, want.x) * share, -step, step), -PI, PI)
+		f.pitch = clampf(f.pitch + clampf((want.y - _aim_last_dir.y) * share, -step, step), -1.38, 1.38)
+	_aim_last = best
+	_aim_last_dir = want
+	var base_pull := 1.85 if strong else 0.95
+	var mult := (0.65 if f.scoped() else (1.25 if f.ads else (2.6 if _firing else 1.8))) * clampf(active_input * 1.6, 0.0, 1.0)
 	if _ads_snap_t > 0.0:
 		# Ganz sanfter Einschwenk-Impuls beim Anvisieren innerhalb eines engen 3.5°-Kegels
 		var ang := rad_to_deg(acos(clampf(f.aim_dir().dot(target_v.normalized()), -1.0, 1.0)))
-		if ang < 3.6:
+		if ang < 3.6 and f.ads:
 			mult = maxf(mult, 2.2 if Controls.aim_assist_level == 1 else 3.4)
 	var k := 1.0 - exp(-base_pull * mult * dt)
 	f.yaw = lerp_angle(f.yaw, want_yaw, clampf(k, 0.0, 0.14))
@@ -1079,10 +1107,13 @@ func _muzzle_fx(shooter: Fighter, w: Dictionary, dir: Vector3) -> Vector3:
 	var at := shooter.muzzle_point()
 	shooter.trigger_muzzle_fx(w.color)
 	_sound_at(str(w.sfx), at, shooter.is_local)
+	# Eigene Schüsse bekommen eine Druckschicht obendrauf, je schwerer die Waffe, desto tiefer
+	if shooter.is_local and w.id != "blade":
+		Sfx.play("wumms_schwer" if float(w.fire_rate) >= 0.5 else "wumms", -2.0 if float(w.fire_rate) >= 0.5 else -5.0, 0.05)
 	if not shooter.is_local:
 		radar_ping.emit(shooter.fid, shooter.global_position)
 	if shooter.is_local:
-		Controls.rumble(int(28 + kick * 900.0), clampf(0.25 + kick * 4.0, 0.0, 1.0), clampf(0.3 + kick * 5.5, 0.0, 1.0))
+		Controls.rumble(int(40 + kick * 1100.0), clampf(0.35 + kick * 5.0, 0.0, 1.0), clampf(0.45 + kick * 7.0, 0.0, 1.0))
 	if w.id == "blade":
 		return at
 	if shooter.is_local:
@@ -1120,7 +1151,7 @@ func _play_shot_fx(shooter_fid: int, wep_idx: int, tracers: Array) -> void:
 				var v: Fighter = by_fid.get(int(seg[3]), null)
 				fx.body_hit(to, way, int(seg[1]) == 3, int(seg[1]) == 4, w.color)
 				if v and is_instance_valid(v.body_mesh):
-					v.body_mesh.hurt(Color("5fd4ff") if int(seg[1]) == 3 else Color("ff6a4a"), -way, force * 0.35)
+					v.body_mesh.hurt(Color("5fd4ff") if int(seg[1]) == 3 else Color("ff6a4a"), -way, force * 0.55)
 		if not shooter.is_local and is_instance_valid(local_fighter):
 			near = minf(near, Geometry3D.get_closest_point_to_segment(local_fighter.eye_pos(), from, to).distance_to(local_fighter.eye_pos()))
 	if int(tracers[0][1]) == 1:

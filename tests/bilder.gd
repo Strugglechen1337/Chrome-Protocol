@@ -423,3 +423,17 @@ func runde() -> void:
 	await get_tree().create_timer(0.8).timeout
 	await snap("abstimmung")
 	Net.leave()
+
+
+## Ein Schuss je Waffe, kurz nach dem Abdrücken
+func wucht() -> void:
+	Net.start_range(3, 0)
+	await frames(6)
+	var me: Fighter = main.game.local_fighter
+	for i in [3, 2, 5, 0]:
+		me.set_weapon(i)
+		await get_tree().create_timer(1.2).timeout
+		await snap("wucht_%d_ruhe" % i)
+		me.trigger_muzzle_fx(Data.WEAPONS[i].color)
+		await frames(3)
+		await snap("wucht_%d_schuss" % i)

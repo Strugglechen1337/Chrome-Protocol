@@ -1,6 +1,6 @@
 """Mischt alle Geräusche und die Musik von Chrome Protocol.
 
-python tools/klang.py QUELLORDNER [Gruppe ...]     Gruppen: waffen, treffer, figur, menue, regen, musik (ohne Angabe: alles)
+python tools/klang.py QUELLORDNER [Gruppe ...]     Gruppen: waffen, wumms, treffer, figur, menue, regen, musik (ohne Angabe: alles)
 Echte Aufnahmen (alle CC0, Urheber in QUELLEN.md) treffen auf gerechnete Schichten: Tiefbass für die Wucht, Energie für den Cyberpunk-Klang.
 Mehrere Fassungen heißen NAME_2, NAME_3 ... und werden im Spiel ausgelost. Braucht numpy (steckt in Blenders Python) und ffmpeg.
 """
@@ -133,6 +133,12 @@ def waffen():
     put("plasma_hit", [hall(drive(mix((zap(700 * k, 60, 0.5, 0.12, 6.0, 1.5), 1.0, 0), (thump(150, 40, 0.14), 1.0, 0), (crack(0.35, 0.07, 900, 8000), 0.7, 0), (take("knall/bang_03.ogg", 1.2, sec=0.5), 0.4, 0)), 2.0), 0.7, 0.22) for k in (1.0, 1.15)])
 
 
+def wumms():
+    """Druckschicht für die eigenen Schüsse, rein gerechnet. Obertöne, damit auch kleine Lautsprecher sie tragen."""
+    put("wumms", [drive(mix((thump(230 * k, 62, 0.055, 0.22, 34), 1.0, 0), (thump(120 * k, 44, 0.08, 0.3, 20), 0.8, 0), (crack(0.03, 0.005, 900, 5000), 0.55, 0)), 3.2) for k in (1.0, 1.08, 0.93)], 0.92)
+    put("wumms_schwer", [hall(drive(mix((thump(260 * k, 55, 0.11, 0.5, 26), 1.0, 0), (thump(105 * k, 30, 0.26, 0.9, 11), 1.1, 0), (crack(0.06, 0.012, 700, 6000), 0.7, 0), (band(noise(0.5) * env(T(0.5), 0.004, 0.12), 60, 900), 0.5, 0.01)), 3.0), 0.6, 0.16, 60, 1800) for k in (1.0, 1.07)], 0.95)
+
+
 def treffer():
     put("impact", [mix((take(f"bruch/{a}.ogg", p, sec=0.35), 1.0, 0), (crack(0.08, 0.012, 2500), 0.7, 0), (take(f"metall/{b}.ogg", 1.5, sec=0.3), 0.3, 0)) for a, p, b in (("bfh1_rock_hit_01", 1.2, "metal_hit_05"), ("bfh1_hit_03", 1.3, "metal_hit_01"), ("bfh1_hit_07", 1.2, "metal_hit_04"))], 0.75)
     def whiz(k):
@@ -205,6 +211,6 @@ def musik():
 
 
 if __name__ == "__main__":
-    for f in (waffen, treffer, figur, menue, regen, musik):
+    for f in (waffen, wumms, treffer, figur, menue, regen, musik):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
             f()

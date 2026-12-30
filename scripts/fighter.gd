@@ -107,6 +107,7 @@ var _muzzle_t := 0.0
 var _punch := Vector3.ZERO  # Kamerastoß in Grad, federt zurück
 var _punch_v := Vector3.ZERO
 var _shake := 0.0
+var _blast := 0.0  # kurzer Bildstoß je Schuss, unabhängig von der Federung der Waffe
 var _fov := 78.0
 var _rise := 0.0  # Hochziehen der Waffe, das noch aussteht (Bogenmaß)
 var _debt := 0.0  # was davon nach dem Feuern wieder absinkt
@@ -383,14 +384,18 @@ func trigger_muzzle_fx(col: Color) -> void:
 		# Echter Rückstoß: Der Blick steigt mit, das Fadenkreuz zeigt also immer dorthin, wo der nächste Schuss landet
 		_rise += deg_to_rad(float(weapon().climb)) * lerpf(1.0, 0.75, ads_t)
 		_calm = 0.0
-		if kick > 0.1:
-			_shake = minf(1.0, _shake + kick * 2.2)
+		_shake = minf(1.0, _shake + kick * (3.0 if kick > 0.1 else 2.0))
+		_blast = 1.0
+		# Schwere Einzelschüsse reißen den Blick kurz hoch; bis zum nächsten Schuss ist er wieder ruhig
+		if float(weapon().fire_rate) >= 0.5:
+			_punch_v.x += kick * 260.0 * lerpf(1.0, 0.5, ads_t)
+		_punch_v.z += (1.0 if randf() < 0.5 else -1.0) * kick * 220.0
 	elif is_instance_valid(body_mesh):
 		body_mesh.fire()
 	if is_instance_valid(muzzle_light):
 		muzzle_light.light_color = col.lerp(Color("ffd9a0"), 0.35)
-		muzzle_light.light_energy = 3.0 + kick * 45.0
-		_muzzle_t = 0.06
+		muzzle_light.light_energy = 4.5 + kick * 60.0
+		_muzzle_t = 0.075
 
 
 ## Wer gegen den Rückstoß hält, muss danach nicht noch einmal nachregeln
@@ -576,14 +581,15 @@ func update_local_visuals(dt: float) -> void:
 		_punch_v += (-_punch * 190.0 - _punch_v * 24.0) * dt * 0.5
 		_punch += _punch_v * dt * 0.5
 	_shake = maxf(0.0, _shake - dt * 3.2)
+	_blast = maxf(0.0, _blast - dt * 11.0)
 	var tight := _fov / 78.0
 	var t := Time.get_ticks_msec() * 0.001
 	var trem := _shake * _shake * 0.9
 	var wobble := Vector3(sin(t * 47.0), sin(t * 39.0 + 1.0), sin(t * 43.0 + 2.0) * 1.2) * trem
 	var kick := float(weapon().recoil)
 	var push: float = view.force
-	cam.fov = _fov * (1.0 + push * clampf(kick * 0.42, 0.006, 0.05))
-	cam.position.z = push * clampf(kick * 0.45, 0.0, 0.06) * tight
+	cam.fov = _fov * (1.0 + push * clampf(kick * 0.55, 0.01, 0.065) + _blast * _blast * clampf(kick * 0.5, 0.012, 0.05) * tight)
+	cam.position.z = push * clampf(kick * 0.6, 0.0, 0.08) * tight
 	cam.rotation_degrees = (_punch + wobble) * Vector3(tight, tight, 1.0) + Vector3(0, 0, view.drift * clampf(kick * 16.0, 0.25, 1.8))
 	var speed := Vector2(velocity.x, velocity.z).length()
 	var ground := is_on_floor()

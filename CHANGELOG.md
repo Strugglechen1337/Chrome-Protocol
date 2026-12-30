@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 — Zielhilfe aus der Hüfte, mehr Wucht
+
+- **Zielhilfe aus der Hüfte (Controller):** Weiterer Fangbereich, deutlich mehr Zug, auch beim Schießen im Stehen. Bewegt sich das Ziel, geht der Blick ein Stück mit. Ohne eigene Eingabe bewegt sich weiterhin nichts.
+- **Wuchtigere Waffen:** Eigene Schüsse haben eine zusätzliche Druckschicht im Klang, die Waffe schlägt härter zurück, das Bild stößt bei jedem Schuss, größeres Mündungsfeuer und stärkere Vibration. Trefferpunkt und Schaden sind unverändert.
+
 ## 0.5.0 — Overdrive: fünf neue Modi, Kill-Kamera, Neon-Fabrik und Prestige
 
 - **Fünf neue Spielmodi:** One Shot, Team Deathmatch, King of the Hill, Cyber Infection und Survival. In der Auswahl steht zu jedem Modus ein kurzer Satz.

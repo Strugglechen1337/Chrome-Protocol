@@ -245,6 +245,28 @@ func _aim_and_range() -> void:
 	main.controls.last_stick_activity = 0.6
 	g._apply_aim_assist(me, tgt, 0.05)
 	check.call(absf(me.yaw - yaw_before) > 0.0005 and absf(me.yaw - yaw_before) < 0.05, "Diskrete Zielhilfe führt bei aktiver Eingabe sanft mit")
+	# Aus der Hüfte: Feuern allein genügt, der Kegel ist weiter als im Visier
+	me.yaw = yaw_before + deg_to_rad(8.0)
+	me.ads = false
+	main.controls.last_stick_activity = 0.0
+	check.call(g._find_aim_target(me) == g.fighters[1], "Aus der Hüfte greift die Zielhilfe auch bei rund 11 Grad Abstand")
+	g._firing = true
+	var off := me.yaw
+	for i in 30:
+		g._apply_aim_assist(me, g.fighters[1], 1.0 / 60.0)
+	check.call(rad_to_deg(absf(angle_difference(me.yaw, off))) > 3.0, "Feuern aus der Hüfte zieht in einer halben Sekunde spürbar aufs Ziel (%.1f Grad)" % rad_to_deg(absf(angle_difference(me.yaw, off))))
+	me.yaw = yaw_before + deg_to_rad(8.0)
+	me.ads = true
+	check.call(g._find_aim_target(me) == null, "Im Visier bleibt der Fangkegel eng")
+	me.ads = false
+	# Mitführen: Läuft das Ziel zur Seite, geht der Blick ein Stück mit
+	g._aim_last = null
+	g._apply_aim_assist(me, g.fighters[1], 1.0 / 60.0)
+	var before := me.yaw
+	g.fighters[1].global_position.x += 0.3
+	g._apply_aim_assist(me, g.fighters[1], 1.0 / 60.0)
+	check.call(angle_difference(before, me.yaw) < -0.008, "Ein seitlich laufendes Ziel wird mitgeführt")
+	g._firing = false
 	g.leave_match()
 	await frames(2)
 

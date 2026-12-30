@@ -425,6 +425,24 @@ func runde() -> void:
 	Net.leave()
 
 
+## Pause und Einstellungen im Match, hin und zurück
+func pause() -> void:
+	Net.start_range(3, 0)
+	await frames(6)
+	main._pause()
+	await frames(4)
+	await snap("pause_1")
+	main._pause_settings()
+	await frames(6)
+	await snap("pause_2")
+	main.back()
+	await frames(4)
+	print("PAUSE zurück: ", main.game.paused and is_instance_valid(main.popup) and not main.popup.has_meta("settings"))
+	main.back()
+	await frames(4)
+	print("PAUSE weiter: ", not main.game.paused and main.popup == null)
+
+
 ## Ein Schuss je Waffe, kurz nach dem Abdrücken
 func wucht() -> void:
 	Net.start_range(3, 0)

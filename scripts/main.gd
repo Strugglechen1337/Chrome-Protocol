@@ -217,6 +217,8 @@ func back() -> void:
 		updater.go_back()
 	elif is_instance_valid(talk_box):
 		_talk_close()
+	elif is_instance_valid(popup) and popup.has_meta("settings"):
+		_pause_again()
 	elif game.active:
 		_pause()
 	elif page_back.is_valid():
@@ -992,6 +994,23 @@ func _append_chat(who: String, text: String) -> void:
 func _options() -> void:
 	var box := _page(480, false)
 	_head(box, "EINSTELLUNGEN")
+	_settings(box)
+
+	var range_btn := Ui.button("Schießstand (Steuerung testen)", func() -> void: start_range(forge_pick, "options"), 0, true)
+	box.add_child(range_btn)
+	var upd := Ui.button("Nach Updates suchen (GitHub)", func() -> void:
+		if updater:
+			updater.check(true))
+	box.add_child(upd)
+	var b_back := Ui.button("Zurück", _home)
+	box.add_child(b_back)
+	var cr := Ui.label("Musik: Ruskerdax, ShggothSlave, vitalezzz, cinameng (CC0) · Klinge: Mint (CC0) · Figuren: Irondust, Quaternius (CC0) · Umgebung: Poly Haven (CC0) · Alle Quellen: QUELLEN.md auf GitHub", 12, Ui.MUTED)
+	cr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(cr)
+	upd.grab_focus.call_deferred()
+
+## Alle Regler, auf der Menüseite wie in der Pause
+func _settings(box: Container) -> void:
 	_option(box, "Grafik", ["Niedrig", "Mittel", "Hoch"], Arena.quality, func(i: int) -> void:
 		Arena.quality = i
 		_graphics()
@@ -1075,19 +1094,6 @@ func _options() -> void:
 		Controls.invert_y = on
 		_save())
 	box.add_child(inv)
-
-	var range_btn := Ui.button("Schießstand (Steuerung testen)", func() -> void: start_range(forge_pick, "options"), 0, true)
-	box.add_child(range_btn)
-	var upd := Ui.button("Nach Updates suchen (GitHub)", func() -> void:
-		if updater:
-			updater.check(true))
-	box.add_child(upd)
-	var b_back := Ui.button("Zurück", _home)
-	box.add_child(b_back)
-	var cr := Ui.label("Musik: Ruskerdax, ShggothSlave, vitalezzz, cinameng (CC0) · Klinge: Mint (CC0) · Figuren: Irondust, Quaternius (CC0) · Umgebung: Poly Haven (CC0) · Alle Quellen: QUELLEN.md auf GitHub", 12, Ui.MUTED)
-	cr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(cr)
-	upd.grab_focus.call_deferred()
 
 
 func _slider(box: Container, title_txt: String, mn: float, mx: float, val: float, changed: Callable) -> void:
@@ -1195,8 +1201,42 @@ func _pause() -> void:
 			_lobby()
 		else:
 			_home()))
+	box.add_child(Ui.button("Einstellungen", _pause_settings))
+	box.move_child(box.get_child(-1), b_cont.get_index() + 1)
 	box.add_child(Ui.button("Spiel beenden", _quit))
 	b_cont.grab_focus.call_deferred()
+
+
+## Einstellungen über dem laufenden Match; "Zurück" führt wieder in die Pause
+func _pause_settings() -> void:
+	popup.set_meta("settings", true)
+	var center: Control = popup.get_child(1)
+	center.get_child(0).queue_free()
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(500, popup.size.y - 60)
+	panel.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 10)
+	scroll.add_child(box)
+	_head(box, "EINSTELLUNGEN", 34)
+	var back_btn := Ui.button("Zurück zur Pause", _pause_again, 0, true)
+	box.add_child(back_btn)
+	_settings(box)
+	var note := Ui.label("Manche Grafikdetails ändern sich erst im nächsten Match.", 13, Ui.MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(note)
+	back_btn.grab_focus.call_deferred()
+
+
+func _pause_again() -> void:
+	popup.queue_free()
+	popup = null
+	_pause()
 
 
 func _aborted() -> void:

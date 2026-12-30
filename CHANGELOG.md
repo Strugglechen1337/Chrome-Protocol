@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2 — Einstellungen in der Pause
+
+- **Einstellungen im Match:** Im Pausemenü lassen sich Zielhilfe, Empfindlichkeit, Lautstärke, Grafik und die übrigen Schalter ändern, ohne das Match zu verlassen. Manche Grafikdetails wirken erst im nächsten Match.
+
 ## 0.5.1 — Zielhilfe aus der Hüfte, mehr Wucht
 
 - **Zielhilfe aus der Hüfte (Controller):** Weiterer Fangbereich, deutlich mehr Zug, auch beim Schießen im Stehen. Bewegt sich das Ziel, geht der Blick ein Stück mit. Ohne eigene Eingabe bewegt sich weiterhin nichts.

@@ -272,6 +272,8 @@ func _aim_and_range() -> void:
 	check.call(m.kill(25.0, false, "blade", false).title == "HUMILIATION", "Die Klinge bringt Humiliation, nach Pause zählt die Reihe neu")
 	var spree := m.kill(40.0, true, "rifle", false)
 	check.call(spree.title == "KILLING SPREE" and spree.sub == "HEADSHOT", "Fünf ohne Aus ergeben eine Serie, der Kopftreffer steht darunter")
+	check.call(spree.say == ["KILLING SPREE", "HEADSHOT"] and spree.say.all(func(t: String) -> bool: return ResourceLoader.exists("res://assets/sfx/say_%s.ogg" % t.to_lower().replace(" ", "_"))), "Serie und Kopftreffer werden gesprochen")
+	check.call((Medals.CHAINS + Medals.SPREES.values() + ["HUMILIATION", "FIRST BLOOD", "IMPRESSIVE", "HEADSHOT"]).all(func(t: String) -> bool: return t.to_lower().replace(" ", "_") in Sfx.SPOKEN), "Jede Ansage hat eine Stimme")
 	m.died()
 	check.call(m.kill(41.0, false, "rifle", true).title == "FIRST BLOOD", "Nach dem Aus beginnt alles neu, der erste Abschuss heißt First Blood")
 	# Mitführen: Läuft das Ziel zur Seite, geht der Blick ein Stück mit

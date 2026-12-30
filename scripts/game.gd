@@ -1074,7 +1074,9 @@ func _show_hit(victim_fid: int, amount: float, flags: int, pos: Vector3) -> void
 	var medal := _medals.kill(Time.get_ticks_msec() * 0.001, head, str(local_fighter.weapon().id) if is_instance_valid(local_fighter) else "", first)
 	if not medal.is_empty():
 		medal_event.emit(medal)
-		Sfx.play(medal.sound, -1.0, 0.0)
+		# Die Fanfare tritt hinter die Stimme zurück
+		Sfx.play(medal.sound, -9.0, 0.0)
+		Sfx.say(medal.say)
 
 
 @rpc("authority", "call_remote", "reliable")

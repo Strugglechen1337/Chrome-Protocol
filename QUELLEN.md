@@ -42,3 +42,7 @@ Ebenfalls von [OpenGameArt](https://opengameart.org), im Spiel mit gerechneten K
 ## Engine
 
 - [Godot Engine 4.7](https://godotengine.org/license) (MIT-Lizenz)
+
+## Sprachansagen
+
+Erzeugt mit dem freien Sprachgenerator [Flite](https://github.com/festvox/flite) der Carnegie Mellon University (Stimme `rms`, freie Lizenz im BSD-Stil) und in `tools/stimme.py` verfremdet.

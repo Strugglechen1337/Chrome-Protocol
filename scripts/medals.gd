@@ -19,7 +19,7 @@ func died() -> void:
 	_last = -99.0
 
 
-## Liefert {} oder {title, sub, col, sound, big}; die wichtigste Ansage steht oben, der Rest darunter
+## Liefert {} oder {title, sub, say, col, sound, big}; die wichtigste Ansage steht oben, der Rest darunter
 func kill(now: float, head: bool, weapon_id: String, first: bool) -> Dictionary:
 	_chain = _chain + 1 if now - _last <= CHAIN else 1
 	_last = now
@@ -41,5 +41,6 @@ func kill(now: float, head: bool, weapon_id: String, first: bool) -> Dictionary:
 		got.append(["HEADSHOT", Color("ffd21f"), "medal_1", false])
 	if got.is_empty():
 		return {}
-	return {"title": got[0][0], "col": got[0][1], "sound": got[0][2], "big": got[0][3],
+	# Gesprochen werden höchstens zwei, sonst redet die Stimme in den nächsten Abschuss hinein
+	return {"say": got.slice(0, 2).map(func(g: Array) -> String: return g[0]), "title": got[0][0], "col": got[0][1], "sound": got[0][2], "big": got[0][3],
 		"sub": "  ·  ".join(got.slice(1).map(func(g: Array) -> String: return g[0]))}

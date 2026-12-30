@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.7 — Gesprochene Kill-Ansagen
+
+- **Stimme:** Double Kill, Multi Kill, Monster Kill, Headshot, Humiliation und die übrigen Ansagen spricht jetzt eine tiefe Maschinenstimme (auf Englisch). Die Fanfaren sind dafür leiser.
+
 ## 0.5.6 — Neues Hauptmenü, mehr Wucht
 
 - **Menü:** Neu aufgebaut mit großem Logo, klaren Einträgen, Spielerkarte, sichtbaren Schiebereglern und gegliederten Einstellungen.

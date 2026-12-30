@@ -6,6 +6,9 @@ const NAMES := ["pistol", "smg", "shotgun", "rifle", "plasma", "sniper", "railgu
 	"hurt", "hurt_shield", "step", "land", "jump", "dash", "jumppad", "pickup", "mag_out", "mag_in", "bolt", "draw", "zoom",
 	"levelup", "xp", "win", "sticker", "ui_tick", "ui_click",
 	"wumms", "wumms_schwer", "medal_1", "medal_2", "medal_3", "medal_low"]
+## Gesprochene Ansagen (tools/stimme.py)
+const SPOKEN := ["double_kill", "multi_kill", "mega_kill", "monster_kill", "ludicrous_kill", "killing_spree", "rampage", "unstoppable",
+	"godlike", "humiliation", "first_blood", "impressive", "headshot"]
 const MATCH_MUSIC := ["match1", "match2", "match3"]
 ## Wie weit ein Geräusch trägt (Meter bis zur halben Lautstärke etwa)
 const LOUD := {"step": 3.0, "shell": 2.0, "impact": 5.0, "hit": 5.0, "sniper": 20.0, "railgun": 18.0, "explosion": 20.0, "shotgun": 14.0}
@@ -20,6 +23,8 @@ var music := 0.45:
 		_levels()
 
 var _streams := {}  # Name -> Fassungen
+var _voice: AudioStreamPlayer
+var _say: Array[String] = []  # noch zu sprechende Ansagen
 var _flat: Array[AudioStreamPlayer] = []
 var _space: Array[AudioStreamPlayer3D] = []
 var _flat_i := 0
@@ -65,6 +70,13 @@ func _ready() -> void:
 		p.volume_db = -60.0
 		add_child(p)
 		_songs.append(p)
+	for n: String in SPOKEN:
+		_streams["say_" + n] = [load("res://assets/sfx/say_%s.ogg" % n)]
+	_voice = AudioStreamPlayer.new()
+	_voice.bus = "Effekte"
+	_voice.volume_db = 1.0
+	_voice.finished.connect(_next_line)
+	add_child(_voice)
 	_rain = AudioStreamPlayer.new()
 	_rain.bus = "Effekte"
 	_rain.volume_db = -19.0
@@ -166,6 +178,26 @@ func play(sound: String, db := 0.0, jitter := 0.06) -> void:
 	p.volume_db = db
 	p.pitch_scale = randf_range(1.0 - jitter, 1.0 + jitter)
 	p.play()
+
+
+## Ansagen nacheinander sprechen; eine neue Ansage unterbricht die alte
+func say(titles: Array) -> void:
+	if volume <= 0.01 or not _voice:
+		return
+	_say.clear()
+	for t: String in titles:
+		_say.append("say_" + t.to_lower().replace(" ", "_"))
+	_voice.stop()
+	_next_line()
+
+
+func _next_line() -> void:
+	while not _say.is_empty():
+		var line: String = _say.pop_front()
+		if _streams.has(line):
+			_voice.stream = _streams[line][0]
+			_voice.play()
+			return
 
 
 func play_3d(sound: String, at: Vector3, db := 0.0) -> void:

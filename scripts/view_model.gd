@@ -25,6 +25,8 @@ const BACKHAND := [
 	[0.0, Vector3.ZERO, REST], [0.2, Vector3(-0.27, 0.09, 0.0), Vector3(1.05, 1.25, 0.95)],
 	[0.44, Vector3(-0.02, -0.02, -0.17), Vector3(0.1, -0.15, -0.95)], [0.6, Vector3(0.06, -0.11, -0.13), Vector3(-0.3, -0.5, -1.2)],
 	[1.0, Vector3.ZERO, REST]]
+## Wie schwer die Waffe beim Gehen wirkt: schwere schwingen weiter aus und folgen träger
+const HEFT := {"pistol": 0.75, "smg": 0.85, "rifle": 1.0, "plasma": 1.0, "shotgun": 1.1, "sniper": 1.2, "railgun": 1.3, "rocket": 1.45, "blade": 0.95}
 ## Festes Muster statt Zufall: So wandert die Waffe bei Dauerfeuer ruhig hin und her
 const DRIFT := [0.35, -0.55, 0.7, -0.2, -0.8, 0.5, 0.15, -0.6, 0.9, -0.4]
 ## Wo die linke Hand stützt und wo sie beim Nachladen zugreift
@@ -48,6 +50,7 @@ var _dip := Vector2.ZERO  # Landung: Auslenkung und Tempo
 var _sway := Vector2.ZERO
 var _bob := 0.0
 var _walk := 0.0
+var _drive := Vector2.ZERO  # träge nachlaufende Bewegung (seitwärts, vorwärts)
 var _aim := 0.0
 var _draw := 0.0
 var _fall := 0.0
@@ -256,7 +259,7 @@ func land(speed: float) -> void:
 
 
 ## aim: 0 Hüfte bis 1 voll im Visier, load: Ladefortschritt 0..1 (0 = lädt nicht)
-func step(dt: float, aim: float, speed: float, grounded: bool, turn: Vector2, load_part: float, air: float) -> void:
+func step(dt: float, aim: float, speed: float, grounded: bool, turn: Vector2, load_part: float, air: float, drive := Vector2.ZERO) -> void:
 	if not gun:
 		return
 	_aim = aim
@@ -279,6 +282,8 @@ func step(dt: float, aim: float, speed: float, grounded: bool, turn: Vector2, lo
 		_bob += dt * (5.5 + speed * 0.62)
 	_walk = lerpf(_walk, clampf(speed / 8.6, 0.0, 1.0) * (1.0 if grounded else 0.0), 1.0 - exp(-9.0 * dt))
 	var walk := _walk * lerpf(1.0, 0.16, aim)
+	# Trägheit: Die Waffe bleibt beim Anlaufen zurück und schiebt beim Stoppen nach
+	_drive = _drive.lerp(drive.limit_length(14.0), 1.0 - exp(-dt * 7.0 / float(HEFT[gun.shape])))
 	_fall = lerpf(_fall, clampf(air * 0.006, -0.05, 0.05), 1.0 - exp(-8.0 * dt))
 	gun.reload(load_part)
 	var busy := smoothstep(0.0, 0.14, load_part) * (1.0 - smoothstep(0.86, 1.0, load_part)) if load_part > 0.0 else 0.0
@@ -292,12 +297,19 @@ func step(dt: float, aim: float, speed: float, grounded: bool, turn: Vector2, lo
 	# Atmen: langsame Acht statt starrem Halten
 	var breath := Vector3(sin(t * 0.8) * 0.0016, sin(t * 1.6) * 0.0022, 0) * free
 	var at := (stand[0] as Vector3).lerp(Vector3(0, -gun.sight, -0.27 if not short else -0.42), aim)
-	at += breath + Vector3(cos(_bob) * 0.012, -absf(sin(_bob)) * 0.014, 0) * walk + Vector3(0, _dip.x - _fall, 0)
+	# Gang: seitlich im Takt der Schrittpaare, bei jedem Auftreten ein Absacken, dazu leicht vor und zurück
+	var heft := float(HEFT[gun.shape])
+	var lag := (drive.limit_length(14.0) - _drive) * lerpf(1.0, 0.2, aim) * heft
+	at += breath + Vector3(cos(_bob) * 0.026, (absf(sin(_bob)) - 0.65) * 0.034, sin(_bob * 2.0) * 0.013) * walk * heft + Vector3(0, _dip.x - _fall, 0)
+	at += Vector3(-lag.x * 0.0045, 0, lag.y * 0.005) + Vector3(-_drive.x * 0.0022, 0, 0) * free
 	at += Vector3(_sway.x * 0.55, -_sway.y * 0.45, 0) * lerpf(1.0, 0.25, aim)
 	at += Vector3(0.03, -0.3, 0.06) * e + Vector3(-0.035, 0.05, 0.02) * busy
 	var turned := (stand[1] as Vector3) * (PI / 180.0) * free
 	turned += Vector3(-_sway.y * 1.1, _sway.x * 1.3, -_sway.x * 2.2) * lerpf(1.0, 0.2, aim)
-	turned += Vector3(-0.9, 0.35, 0.3) * e + Vector3(0.2, -0.16, -0.42) * busy + Vector3(_dip.x * 0.8, 0, sin(_bob) * 0.02 * walk)
+	turned += Vector3(-0.9, 0.35, 0.3) * e + Vector3(0.2, -0.16, -0.42) * busy + Vector3(_dip.x * 0.8, 0, 0)
+	# Rollen und Nicken im Schritt, beim Seitwärtslaufen legt sich die Waffe in die Richtung
+	turned += Vector3(sin(_bob * 2.0) * 0.026, cos(_bob) * 0.032, cos(_bob) * 0.05) * walk * heft
+	turned += Vector3(lag.y * 0.006, 0, lag.x * 0.008) + Vector3(0, 0, -_drive.x * 0.008) * free
 	if gun.shape == "blade":
 		# Klinge steht schräg vor dem Körper und zieht beim Schlag quer durchs Bild
 		var pose := _swing(CUT if _side > 0.0 else BACKHAND, 1.0 - _slash if _slash > 0.0 else 1.0)

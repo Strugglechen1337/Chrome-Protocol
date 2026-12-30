@@ -580,3 +580,20 @@ func menue() -> void:
 	main._pause()
 	await get_tree().create_timer(0.6).timeout
 	await snap("menue_pause")
+
+
+## Waffe im Gehen: vier Momente eines Schritts und ein Seitwärtslauf
+func gang() -> void:
+	await begin(0)
+	var me: Fighter = main.game.local_fighter
+	await get_tree().create_timer(0.8).timeout
+	me.set_physics_process(false)
+	main.game.set_process(false)
+	for side in 2:
+		var drive := Vector2(0, 6.2) if side == 0 else Vector2(6.2, 0)
+		for i in 4:
+			for f in 10 if i > 0 else 60:
+				me.view.step(1.0 / 60.0, 0.0, 6.2, true, Vector2.ZERO, 0.0, 0.0, drive)
+			await frames(3)
+			await snap("gang_%d_%d" % [side, i])
+	main.game.set_process(true)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.9 — Waffen bewegen sich beim Laufen
+
+- **Gang:** Die Waffe schwingt im Takt der Schritte, sackt bei jedem Auftreten ab und rollt mit. Schwere Waffen schwingen weiter aus.
+- **Trägheit:** Beim Anlaufen bleibt sie zurück, beim Stoppen schiebt sie nach, seitwärts legt sie sich in die Richtung. Im Visier bleibt sie fast ruhig.
+
 ## 0.5.8 — Stärkerer Raketenwerfer
 
 - **Flächenschaden:** Größerer Explosionsradius (7 statt 5,5 m) und deutlich mehr Schaden im Umkreis. Ein Volltreffer erledigt auch durch den vollen Schild.

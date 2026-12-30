@@ -614,7 +614,7 @@ func update_local_visuals(dt: float) -> void:
 			Sfx.play(cue[1], -6.0, 0.05)
 	_load_part = part
 	view.visible = alive and not scoped()
-	view.step(dt, smoothstep(0.0, 1.0, ads_t) if weapon().id != "blade" else 0.0, speed, ground, turn, part, velocity.y)
+	view.step(dt, smoothstep(0.0, 1.0, ads_t) if weapon().id != "blade" else 0.0, speed, ground, turn, part, velocity.y, Vector2(velocity.dot(Basis(Vector3.UP, yaw).x), -velocity.dot(Basis(Vector3.UP, yaw).z)))
 	if is_instance_valid(muzzle_light) and _muzzle_t > 0.0:
 		_muzzle_t -= dt
 		muzzle_light.light_energy *= 0.72

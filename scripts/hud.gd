@@ -203,6 +203,10 @@ func _draw() -> void:
 			draw_circle(Vector2(cx, cy), 1.9, col)
 			if aimed > 0.0 and me.optic() > 0:
 				_draw_dot(me, Vector2(cx, cy), aimed)
+			elif aimed > 0.0:
+				# Kimme und Korn: ein kleiner Punkt zeigt auch im Dunkeln, wohin der Schuss geht
+				draw_circle(Vector2(cx, cy), 5.0, Color(0, 0, 0, 0.65 * aimed), true, -1.0, true)
+				draw_circle(Vector2(cx, cy), 3.2, Color(1.0, 0.23, 0.19, aimed), true, -1.0, true)
 		_draw_hits(f, me, cx, cy)
 
 	# Top-center Match Bar

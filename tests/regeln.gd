@@ -258,6 +258,12 @@ func _aim_and_range() -> void:
 	me.yaw = yaw_before + deg_to_rad(8.0)
 	me.ads = true
 	check.call(g._find_aim_target(me) == null, "Im Visier bleibt der Fangkegel eng")
+	# Kimme und Korn: Feuern im Visier zieht ebenfalls spürbar aufs Ziel
+	me.yaw = yaw_before + deg_to_rad(2.0)
+	var sighted := me.yaw
+	for i in 30:
+		g._apply_aim_assist(me, g.fighters[1], 1.0 / 60.0)
+	check.call(rad_to_deg(absf(angle_difference(me.yaw, sighted))) > 2.0, "Im Visier mit Kimme und Korn zieht die Zielhilfe aufs Ziel (%.1f Grad)" % rad_to_deg(absf(angle_difference(me.yaw, sighted))))
 	me.ads = false
 	# Mitführen: Läuft das Ziel zur Seite, geht der Blick ein Stück mit
 	g._aim_last = null

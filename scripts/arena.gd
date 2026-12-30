@@ -4,6 +4,7 @@ extends Node3D
 ## HDRI-Nachthimmel, echten 3D-Props (Barrieren, Kisten, Generatoren, Server-Racks, Straßenlaternen) & Regen.
 
 static var quality := 1  # 0 Niedrig, 1 Mittel, 2 Hoch
+static var brightness := 1.5  # Belichtung, in den Einstellungen wählbar
 
 var spawns: Array[Dictionary] = []
 var waypoints: Array[Vector3] = []
@@ -168,7 +169,7 @@ static func environment(accent: Color = Color("00d8ff"), accent2: Color = Color(
 	env.ambient_light_energy = 0.52
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.94
+	env.tonemap_exposure = 0.94 * brightness
 	env.ssao_enabled = quality >= 1
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.0
@@ -208,6 +209,9 @@ static func environment(accent: Color = Color("00d8ff"), accent2: Color = Color(
 	if info.has("fog"):
 		env.fog_light_color = info.fog
 		env.fog_density = info.get("fog_density", 0.009)
+	# Schatten anheben, damit Gegner in dunklen Ecken zu sehen sind; die Leuchtschrift bleibt, wie sie ist
+	# Draußen ist es viel dunkler als in den Hallen
+	env.ambient_light_energy *= 1.3 if str(info.get("sky", "")) == "innen" else 2.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	return we

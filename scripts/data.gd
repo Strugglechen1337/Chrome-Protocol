@@ -65,7 +65,7 @@ const ARENAS: Array[Dictionary] = [
 		"sky": "abend",
 		"dusk": {"horizon": Color("c8662e"), "middle": Color("4a3350"), "zenith": Color("0c1428"), "sun_dir": Vector3(-0.85, 0.07, -0.5), "sun_color": Color("ff9a4a"), "clouds": 0.85, "power": 0.8},
 		"fog": Color("5a3a30"), "fog_density": 0.0065,
-		"light": Color("ffb27a"), "ambient": 1.7, "light_energy": 1.5, "light_rot": Vector3(-30, -122, 0),
+		"light": Color("ffb27a"), "ambient": 2.4, "light_energy": 1.6, "light_rot": Vector3(-30, -122, 0),
 		"skyline": 74.0,
 	},
 	{
@@ -87,7 +87,7 @@ const ARENAS: Array[Dictionary] = [
 		"sky": "abend",
 		"dusk": {"horizon": Color("4a2a5c"), "middle": Color("1a1a3e"), "zenith": Color("060814"), "sun_dir": Vector3(0.4, -0.1, -0.9), "sun_color": Color("8a3a7a"), "clouds": 0.9, "power": 0.9},
 		"fog": Color("2a1838"), "fog_density": 0.009,
-		"light": Color("9fb4ea"), "light_energy": 0.95, "ambient": 2.6,
+		"light": Color("9fb4ea"), "light_energy": 1.3, "ambient": 4.2,
 		"skyline": 58.0,
 	},
 	{

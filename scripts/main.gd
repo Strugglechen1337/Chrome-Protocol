@@ -144,6 +144,7 @@ func _load() -> void:
 		if not target_fps in [60, 90, 120]:
 			target_fps = 60
 		Arena.quality = clampi(int(c.get_value("gfx", "quality", Arena.quality)), 0, 2)
+		Arena.brightness = clampf(float(c.get_value("gfx", "brightness", Arena.brightness)), 0.8, 2.0)
 		if c.get_value("gfx", "fullscreen", false) and not OS.has_feature("mobile"):
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_graphics()
@@ -184,6 +185,7 @@ func _save() -> void:
 	c.set_value("hud", "radar", Hud.radar_enabled)
 	c.set_value("gfx", "fps", target_fps)
 	c.set_value("gfx", "quality", Arena.quality)
+	c.set_value("gfx", "brightness", Arena.brightness)
 	c.set_value("gfx", "killcam", KillCam.enabled)
 	c.set_value("gfx", "fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	c.save(CFG)
@@ -1011,6 +1013,13 @@ func _options() -> void:
 
 ## Alle Regler, auf der Menüseite wie in der Pause
 func _settings(box: Container) -> void:
+	_slider(box, "Helligkeit", 0.8, 2.0, Arena.brightness, func(v: float) -> void:
+		Arena.brightness = v
+		# Wirkt sofort, auch im laufenden Match
+		if game.active and is_instance_valid(game.arena):
+			for w: WorldEnvironment in game.arena.find_children("*", "WorldEnvironment", true, false):
+				w.environment.tonemap_exposure = 0.94 * v
+		_save())
 	_option(box, "Grafik", ["Niedrig", "Mittel", "Hoch"], Arena.quality, func(i: int) -> void:
 		Arena.quality = i
 		_graphics()

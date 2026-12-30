@@ -323,7 +323,7 @@ func _find_aim_target(f: Fighter) -> Fighter:
 			continue
 		var d := fwd.dot(to / dist)
 		# Nahe Gegner füllen mehr vom Bild, also darf der Kegel dort um ihre Breite größer sein
-		if d > best_dot and d > cos(deg_to_rad(cone_deg) + (0.0 if f.ads else atan(0.45 / dist))) and _clear_line(eye, eye + to):
+		if d > best_dot and d > cos(deg_to_rad(cone_deg) + (0.0 if f.scoped() else atan(0.45 / dist))) and _clear_line(eye, eye + to):
 			best_dot = d
 			best = other
 	return best
@@ -334,7 +334,7 @@ func _aim_cone(f: Fighter) -> float:
 	var zoomed := f.cam.fov / 78.0 if is_instance_valid(f.cam) else 1.0
 	var strong := Controls.aim_assist_level == 2
 	if f.ads:
-		return (7.2 if strong else 5.8) * zoomed
+		return (10.0 if strong else 8.0) * zoomed
 	return 11.0 if strong else 9.0
 
 
@@ -344,7 +344,7 @@ func _compute_aim_friction(f: Fighter, target: Fighter) -> float:
 	var eye := f.eye_pos()
 	var to := ((target.eye_pos() - Vector3(0, 0.32, 0)) - eye).normalized()
 	var ang := rad_to_deg(acos(clampf(f.aim_dir().dot(to), -1.0, 1.0)))
-	var outer := _aim_cone(f) + (0.0 if f.ads else rad_to_deg(atan(0.45 / maxf(1.4, eye.distance_to(target.eye_pos())))))
+	var outer := _aim_cone(f) + (0.0 if f.scoped() else rad_to_deg(atan(0.45 / maxf(1.4, eye.distance_to(target.eye_pos())))))
 	var inner := outer * 0.42
 	var t := 1.0 - smoothstep(inner, outer, ang)
 	var min_scale := 0.58 if Controls.aim_assist_level == 1 else 0.48
@@ -370,18 +370,19 @@ func _apply_aim_assist(f: Fighter, best: Fighter, dt: float) -> void:
 	# Mitführen: ein Teil der Bewegung des Ziels wird übernommen, am stärksten aus der Hüfte
 	var want := Vector2(want_yaw, want_pitch)
 	if best == _aim_last and not f.scoped():
-		var share := (0.6 if strong else 0.4) * (0.6 if f.ads else 1.0)
+		var share := 0.6 if strong else 0.4
 		var step := 2.0 * dt
 		f.yaw = wrapf(f.yaw + clampf(angle_difference(_aim_last_dir.x, want.x) * share, -step, step), -PI, PI)
 		f.pitch = clampf(f.pitch + clampf((want.y - _aim_last_dir.y) * share, -step, step), -1.38, 1.38)
 	_aim_last = best
 	_aim_last_dir = want
 	var base_pull := 1.85 if strong else 0.95
-	var mult := (0.65 if f.scoped() else (1.25 if f.ads else (2.6 if _firing else 1.8))) * clampf(active_input * 1.6, 0.0, 1.0)
+	# Kimme und Korn verdecken viel, darum hilft das Visier so kräftig wie die Hüfte; das Zielfernrohr bleibt ruhig
+	var mult := (0.65 if f.scoped() else ((3.2 if _firing else 2.4) if f.ads else (2.6 if _firing else 1.8))) * clampf(active_input * 1.6, 0.0, 1.0)
 	if _ads_snap_t > 0.0:
 		# Ganz sanfter Einschwenk-Impuls beim Anvisieren innerhalb eines engen 3.5°-Kegels
 		var ang := rad_to_deg(acos(clampf(f.aim_dir().dot(target_v.normalized()), -1.0, 1.0)))
-		if ang < 3.6 and f.ads:
+		if ang < (3.6 if f.scoped() else 6.0) and f.ads:
 			mult = maxf(mult, 2.2 if Controls.aim_assist_level == 1 else 3.4)
 	var k := 1.0 - exp(-base_pull * mult * dt)
 	f.yaw = lerp_angle(f.yaw, want_yaw, clampf(k, 0.0, 0.14))

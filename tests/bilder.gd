@@ -455,3 +455,25 @@ func wucht() -> void:
 		me.trigger_muzzle_fx(Data.WEAPONS[i].color)
 		await frames(3)
 		await snap("wucht_%d_schuss" % i)
+
+
+## Jede Arena vom ersten Startplatz, dazu das Visier mit Kimme und Korn
+func hell() -> void:
+	for a in Data.ARENAS.size():
+		Net.settings.merge({"mode": "dm", "arena": a, "bots": 3}, true)
+		Net.start_match()
+		await frames(5)
+		for f: Fighter in main.game.fighters:
+			f.is_bot = false
+		await frames(30)
+		await snap("hell_%d" % a)
+	var me: Fighter = main.game.local_fighter
+	me.unlock_weapon(0)
+	me.set_weapon(0)
+	await frames(10)
+	me.ads = true
+	me.ads_t = 1.0
+	Input.action_press("ads")
+	await frames(30)
+	await snap("kimme")
+	Input.action_release("ads")

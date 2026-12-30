@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3 — Zielhilfe im Visier, hellere Arenen
+
+- **Kimme und Korn:** Die Zielhilfe (Controller) zieht im Visier jetzt so kräftig wie aus der Hüfte und führt laufende Gegner mit. Ein roter Punkt zeigt, wohin der Schuss geht.
+- **Hellere Arenen:** Dunkle Ecken sind deutlich aufgehellt. Neuer Regler **Helligkeit** in den Einstellungen und im Pausemenü, er wirkt sofort.
+
 ## 0.5.2 — Einstellungen in der Pause
 
 - **Einstellungen im Match:** Im Pausemenü lassen sich Zielhilfe, Empfindlichkeit, Lautstärke, Grafik und die übrigen Schalter ändern, ohne das Match zu verlassen. Manche Grafikdetails wirken erst im nächsten Match.

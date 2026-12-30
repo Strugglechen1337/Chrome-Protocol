@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.8 — Stärkerer Raketenwerfer
+
+- **Flächenschaden:** Größerer Explosionsradius (7 statt 5,5 m) und deutlich mehr Schaden im Umkreis. Ein Volltreffer erledigt auch durch den vollen Schild.
+
 ## 0.5.7 — Gesprochene Kill-Ansagen
 
 - **Stimme:** Eine tiefe Ansagerstimme (jkerman, CC BY 4.0) ruft die Abschüsse aus, auf Englisch.

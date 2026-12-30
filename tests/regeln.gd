@@ -74,7 +74,7 @@ func run() -> void:
 			g._spawn_projectile_fx(1, f[0].fid, wi, f[2].global_position + Vector3(0, h, 3), Vector3(0, 0, -1))
 			await frames(12)
 			var lost := 150.0 - f[2].hp - f[2].shield
-			check.call(absf(lost - Data.WEAPONS[wi].damage) < 0.5, "%s: Volltreffer in %.1f m macht vollen Schaden (%.0f)" % [Data.WEAPONS[wi].name, h, lost])
+			check.call(absf(lost - minf(150.0, float(Data.WEAPONS[wi].damage) * (1.3 if Data.WEAPONS[wi].id == "rocket" else 1.0))) < 0.5, "%s: Volltreffer in %.1f m macht vollen Schaden (%.0f)" % [Data.WEAPONS[wi].name, h, lost])
 
 	f[2].spawn_at(Vector3(-20, 0.05, 8), 0.0)
 	await frames(2)
@@ -115,6 +115,19 @@ func run() -> void:
 	await _watch_rule()
 	await _vote_rule()
 	_profile()
+
+	# Raketen treffen die Fläche, nicht nur den Getroffenen
+	f = await _begin(0)
+	f[0].is_local = true
+	f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+	f[1].spawn_at(Vector3(-22, 0.05, 6), 0.0)
+	f[2].spawn_at(Vector3(-17.5, 0.05, 6), 0.0)
+	await frames(2)
+	g._burst({"weapon": Data.index("rocket"), "id": 0}, f[1].global_position + Vector3(0, 0.1, 1.0), {}, f[0])
+	var nah := Fighter.MAX_HP + Fighter.MAX_SHIELD - f[1].hp - f[1].shield
+	var fern := Fighter.MAX_HP + Fighter.MAX_SHIELD - f[2].hp - f[2].shield
+	check.call(nah >= 119.0, "Rakete neben den Füßen nimmt fast alles (%.0f)" % nah)
+	check.call(fern > 40.0 and fern < nah, "Wer 4,5 Meter daneben steht, bekommt auch ordentlich ab (%.0f)" % fern)
 
 	f = await _begin(0)
 	f[0].is_local = true

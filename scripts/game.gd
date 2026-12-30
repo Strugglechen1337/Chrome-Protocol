@@ -883,7 +883,8 @@ func _burst(p: Dictionary, impact: Vector3, hit: Dictionary, owner: Fighter) -> 
 	if hit_enemy:
 		owner.hit_shots += 1
 	if direct:
-		_damage_fighter(direct, owner, float(w.damage), str(w.name), false, impact)
+		# Volltreffer einer Rakete erledigt auch durch den vollen Schild
+		_damage_fighter(direct, owner, float(w.damage) * (1.3 if w.projectile == "rocket" else 1.0), str(w.name), false, impact)
 	# Etwas vor der Wand messen, damit die Explosion nicht im Hindernis steckt
 	for f in fighters:
 		if not f.alive or f == direct:
@@ -892,8 +893,11 @@ func _burst(p: Dictionary, impact: Vector3, hit: Dictionary, owner: Fighter) -> 
 		var d := body.distance_to(center)
 		if d <= radius and (_clear_line(center, body) or _clear_line(center, f.eye_pos())):
 			var falloff := clampf(1.0 - (d / (radius * 1.15)), 0.25, 1.0)
-			var mult := 0.45 if f == owner else 1.0
-			if f != owner or d < radius * 0.65:
+			# Raketen: bis zwei Meter voll, danach fällt es bis zum Rand auf gut ein Drittel
+			if w.projectile == "rocket":
+				falloff = clampf(1.0 - 0.65 * maxf(0.0, d - 2.0) / maxf(0.1, radius - 2.0), 0.35, 1.0)
+			var mult := (0.35 if w.projectile == "rocket" else 0.45) if f == owner else 1.0
+			if f != owner or d < radius * (0.5 if w.projectile == "rocket" else 0.65):
 				_damage_fighter(f, owner, float(w.damage) * falloff * mult, str(w.name), false, f.body_point(center))
 
 

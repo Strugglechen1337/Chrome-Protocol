@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 — Spitzname im Hauptmenü
+
+- Den Spitznamen gibt man jetzt direkt oben rechts im Hauptmenü ein.
+
 ## 0.6.0 — Sprengfässer und neues Logo
 
 - **Fässer explodieren:** Ein Treffer genügt. Die Explosion verletzt alle im Umkreis von 5 m, zündet Nachbarfässer und zählt für den Schützen. Nach 25 Sekunden steht das Fass wieder da.

@@ -656,7 +656,7 @@ func _home() -> void:
 	version.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	version.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	version.offset_right = -28 - Ui.notch(screen).y
-	version.offset_top = 128
+	version.offset_top = 182
 	screen.add_child(version)
 	first.grab_focus.call_deferred()
 
@@ -673,7 +673,19 @@ func _player_card() -> void:
 	var box := VBoxContainer.new()
 	box.custom_minimum_size.x = 290
 	p.add_child(box)
-	box.add_child(Ui.label(str(Net.me.name).to_upper(), 22, Color.WHITE))
+	# Der Spitzname lässt sich hier direkt ändern
+	box.add_child(Ui.label("SPITZNAME", 13, Ui.MUTED))
+	var name_edit := LineEdit.new()
+	name_edit.name = "Spitzname"
+	name_edit.text = "" if Net.me.name == "Runner" else str(Net.me.name)
+	name_edit.placeholder_text = "Hier eintippen"
+	name_edit.max_length = 16
+	name_edit.add_theme_font_size_override("font_size", 22)
+	name_edit.text_changed.connect(func(t: String) -> void:
+		Net.me.name = t.strip_edges() if not t.strip_edges().is_empty() else "Runner"
+		_save())
+	name_edit.text_submitted.connect(func(_t: String) -> void: name_edit.release_focus())
+	box.add_child(name_edit)
 	_level_bar(box)
 
 

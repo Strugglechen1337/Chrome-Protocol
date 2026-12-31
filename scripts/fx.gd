@@ -95,13 +95,39 @@ uniform vec4 tint : source_color;
 void fragment(){
 	float edge = pow(abs(dot(NORMAL, VIEW)), 1.6);
 	float up = pow(clamp(UV.y * 2.0, 0.0, 1.0), 2.2);
-	ALBEDO = tint.rgb * edge * up * (0.75 + 0.25 * sin(UV.y * 70.0 + TIME * 5.0)) * 0.7;
+	ALBEDO = tint.rgb * edge * up * (0.75 + 0.25 * sin(UV.y * 70.0 + TIME * 5.0)) * 0.42;
 }"""
 		_mats["saeule"] = sh
 	var m := ShaderMaterial.new()
 	m.shader = _mats["saeule"]
 	m.set_shader_parameter("tint", col)
 	return m
+
+
+## Brennender Kreis am Boden: ein Zeichenaufruf für alle Flammen. Der Aufrufer gibt den Knoten wieder frei.
+func fire(pos: Vector3, radius: float) -> MultiMeshInstance3D:
+	if _off:
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = QuadMesh.new()
+	mm.instance_count = 20
+	for i in 20:
+		var a := i * 2.4
+		var r := sqrt((i + 0.5) / 20.0) * radius * 0.92
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(cos(a) * r, -0.12, sin(a) * r)))
+		mm.set_instance_custom_data(i, Color(randf(), randf_range(0.75, 1.25) * (1.25 - 0.5 * r / radius), 0, 0))
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/flame.gdshader")
+	n.material_override = m
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.custom_aabb = AABB(Vector3(-radius - 1, -1, -radius - 1), Vector3(radius * 2 + 2, 4, radius * 2 + 2))
+	n.position = pos
+	add_child(n)
+	return n
 
 
 ## Leuchtende Fläche, die von from auf to wächst und verblasst

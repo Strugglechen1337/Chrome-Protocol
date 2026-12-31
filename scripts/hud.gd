@@ -321,7 +321,7 @@ func _draw() -> void:
 		draw_style_box(Ui.box_style(Color(0.12, 0.02, 0.07, 0.88), Ui.MAGENTA, 0, 10, 2), Rect2(cx - 190, cy - 42, 380, 84))
 		draw_string(f, Vector2(cx - 190, cy - 6), "SYSTEM NEUSTART ...", HORIZONTAL_ALIGNMENT_CENTER, 380, 24, Ui.MAGENTA)
 		draw_string(f, Vector2(cx - 190, cy + 26), "Zurück mit der nächsten Welle" if game.mode == "survival" else "Respawn in %.1f s" % maxf(0.0, me.respawn_t), HORIZONTAL_ALIGNMENT_CENTER, 380, 18, Ui.TEXT)
-	elif _banner_t > 0.0:
+	elif _banner_t > 0.0 and not (controls and controls.wheel):
 		var a := clampf(_banner_t * 1.4, 0.0, 1.0)
 		draw_string_outline(f, Vector2(cx - 260, cy - 115), _banner_title, HORIZONTAL_ALIGNMENT_CENTER, 520, 30, 6, Color(0.02, 0.03, 0.06, a))
 		draw_string(f, Vector2(cx - 260, cy - 115), _banner_title, HORIZONTAL_ALIGNMENT_CENTER, 520, 30, Color(_banner_col, a))

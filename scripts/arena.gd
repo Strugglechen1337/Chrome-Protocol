@@ -257,6 +257,8 @@ func build(arena_idx: int, mode: String) -> void:
 
 	if str(info.get("sky", "")) != "innen":
 		_build_skyline(c1, c2, -70.0 if deadly else -6.0, info.get("skyline", 50.0))
+	if str(info.get("sky", "")) != "innen" and DisplayServer.get_name() != "headless":
+		City.add(self, c1, c2, info.get("skyline", 50.0))
 	if info.get("rain", false) and DisplayServer.get_name() != "headless":
 		_add_rain()
 

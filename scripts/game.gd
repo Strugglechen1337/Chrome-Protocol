@@ -1589,10 +1589,10 @@ func _lunge(f: Fighter) -> void:
 	if t:
 		var to := t.global_position - f.global_position
 		to.y = 0.0
-		if to.length() > 1.5:
+		if to.length() > 2.2:
 			f.slide_t = 0.0
 			f.dash_dir = to.normalized()
-			f.dash_t = 0.13
+			f.dash_t = clampf((to.length() - 1.7) / Fighter.DASH_SPEED, 0.02, 0.15)
 
 
 func _melee(f: Fighter) -> void:
@@ -1821,7 +1821,7 @@ func _nade_fx(kind: int, at: Vector3, by: int) -> void:
 			fx.light(at, info.color, 10.0, 16.0, 0.5)
 		"brand":
 			_explode_fx(at, info.color, 3.2)
-			_pools.append({"pos": at, "t": 5.0, "by": by, "tick": 0.0, "puff": 0.0, "r": float(info.radius)})
+			_pools.append({"pos": at, "t": 5.0, "by": by, "tick": 0.0, "puff": 0.0, "r": float(info.radius), "node": fx.fire(at, float(info.radius))})
 
 
 ## Brennender Boden: Schaden macht nur der Gastgeber, Flammen zeigt jedes Gerät
@@ -1830,11 +1830,12 @@ func _step_pools(dt: float) -> void:
 		var p := _pools[i]
 		p.t -= dt
 		p.puff -= dt
+		if is_instance_valid(p.node):
+			p.node.material_override.set_shader_parameter("heat", clampf(minf(p.t / 0.8, (5.0 - p.t) / 0.25), 0.0, 1.0))
 		if p.puff <= 0.0:
-			p.puff = 0.045
+			p.puff = 0.06
 			var a := randf() * TAU
 			var spot: Vector3 = p.pos + Vector3(cos(a), 0, sin(a)) * sqrt(randf()) * float(p.r) * 0.85
-			fx.sprite(1, spot, Color("ff7a1e").lerp(Color("ffd04a"), randf() * 0.5), 0.42, 0.12, randf_range(0.3, 0.55), 2.0 * clampf(p.t, 0.2, 1.0), Vector3(0, randf_range(1.6, 3.0), 0))
 			if randf() < 0.3:
 				fx.sprite(1, spot + Vector3(0, 0.8, 0), Color(0.16, 0.16, 0.19), 0.3, 0.9, 0.9, 0.25, Vector3(0, 1.6, 0))
 			if randf() < 0.25:
@@ -1852,6 +1853,8 @@ func _step_pools(dt: float) -> void:
 						if _over:
 							return
 		if p.t <= 0.0:
+			if is_instance_valid(p.node):
+				p.node.queue_free()
 			_pools.remove_at(i)
 
 
@@ -1924,8 +1927,8 @@ func _rpc_core(kind: int, pos: Vector3) -> void:
 		node.add_child(holo)
 		var pillar := MeshInstance3D.new()
 		var c := CylinderMesh.new()
-		c.top_radius = 0.5
-		c.bottom_radius = 0.9
+		c.top_radius = 0.22
+		c.bottom_radius = 0.5
 		c.height = 26.0
 		c.cap_top = false
 		c.cap_bottom = false

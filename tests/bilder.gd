@@ -92,6 +92,7 @@ func symbole() -> void:
 		vp.size = Vector2i(1024, 512)
 		vp.transparent_bg = true
 		vp.own_world_3d = true
+		vp.msaa_3d = Viewport.MSAA_8X
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		add_child(vp)
 		var g := Gun.create(w)
@@ -633,3 +634,140 @@ func gang() -> void:
 			await frames(3)
 			await snap("gang_%d_%d" % [side, i])
 	main.game.set_process(true)
+
+
+## Bewegung, Granaten, Kerne, Zonen und Waffenrad
+func neu() -> void:
+	var f := await begin(3)
+	var g: Node3D = main.game
+	var me: Fighter = g.local_fighter
+	var p := f.filter(func(o: Fighter) -> bool: return o != me)
+	# Ein geduckter, ein rutschender und ein stehender Gegner
+	me.spawn_at(Vector3(-22, 0.05, 22), 0.0)
+	p[0].spawn_at(Vector3(-23.6, 0.05, 17), PI * 0.75)
+	p[1].spawn_at(Vector3(-22.0, 0.05, 19.4), PI * 0.5)
+	p[2].spawn_at(Vector3(-20.2, 0.05, 17), PI)
+	p[0].remote_input.yaw = PI * 0.75
+	p[0].remote_input.duck = true
+	p[1].remote_input.yaw = PI * 0.5
+	p[1].remote_input.move = Vector2(0, -1)
+	p[2].remote_input.yaw = PI
+	await frames(16)
+	p[1].remote_input.duck = true
+	await frames(12)
+	await snap("neu_00_haltung")
+	p[1].remote_input.duck = false
+	p[1].remote_input.move = Vector2.ZERO
+	# Phantom und Überladung an Gegnern
+	p[2].set_power(3)
+	p[0].remote_input.duck = false
+	p[0].set_power(1)
+	p[1].spawn_at(Vector3(-22.0, 0.05, 15), PI)
+	p[1].remote_input.yaw = PI
+	await frames(40)
+	await snap("neu_01_kerne_am_gegner")
+	# Eigene Rutsche
+	Input.action_press("move_fwd")
+	me.yaw = 0.5
+	await frames(12)
+	Input.action_press("duck")
+	await frames(10)
+	await snap("neu_02_rutschen")
+	Input.action_release("duck")
+	Input.action_release("move_fwd")
+	# Hieb in Einzelbildern
+	me.spawn_at(Vector3(-22, 0.05, 22), 0.0)
+	p[1].spawn_at(Vector3(-22, 0.05, 19.9), PI)
+	await frames(30)
+	g._melee(me)
+	for i in 3:
+		await frames(5)
+		await snap("neu_03_hieb_%d" % i)
+	# Granaten
+	for kind in 3:
+		for o: Fighter in p:
+			o.spawn_at(Vector3(-23.5 + p.find(o) * 1.6, 0.05, 11), PI)
+		me.spawn_at(Vector3(-22, 0.05, 22), 0.0)
+		me.nade_kind = kind
+		await frames(40)
+		g._throw(me, Vector3(-21.5, 0.05, 12))
+		await frames(20)
+		await snap("neu_04_wurf_%d" % kind)
+		while not g._nades.is_empty():
+			await frames(1)
+		await frames(4)
+		await snap("neu_05_knall_%d" % kind)
+		await frames(40)
+		await snap("neu_05_knall_%d_b" % kind)
+		if kind == 2:
+			me.spawn_at(Vector3(-22, 0.05, 17.5), 0.0)
+			me.pitch = -0.08
+			await frames(30)
+			await snap("neu_05_feuer_nah")
+	# Kerne in der Arena
+	for k in [1, 2, 3, 4]:
+		me.spawn_at(Vector3(-22, 0.05, 22), 0.0)
+		g._send_core(k, Vector3(-21, 0.05, 15.5))
+		await get_tree().create_timer(0.7).timeout
+		await snap("neu_06_kern_%d" % k)
+	g._send_core(0, Vector3.ZERO)
+	me.set_power(1)
+	me.emp_t = 3.0
+	g.kill_event.emit(me.pname, p[0].pname, "Sturmgewehr")
+	g.kill_event.emit(p[1].pname, p[2].pname, "Nahkampf")
+	g.kill_event.emit(p[2].pname, me.pname, "Splittergranate")
+	# Waffenrad
+	for i in 6:
+		me.unlock_weapon(i)
+	main.game.controls.wheel = true
+	main.game.controls._wheel_t = 1.0
+	main.game.controls.wheel_ok = true
+	main.game.controls.wheel_dir = Vector2(0.9, -0.4).normalized()
+	await frames(3)
+	await snap("neu_07_rad")
+	main.game.controls.wheel = false
+	main.game.controls._wheel_t = -1.0
+	# Domination
+	Net.settings.merge({"mode": "zones", "arena": 4, "bots": 5}, true)
+	Net.start_match()
+	await frames(5)
+	me = g.local_fighter
+	for o: Fighter in g.fighters:
+		o.is_bot = false
+	g.zones[0].heat = -1.0
+	g._own_zone(0, 0)
+	g.zones[2].heat = 0.6
+	var z: Vector3 = g.zones[1].pos
+	me.spawn_at(z * 0.5 + g.zones[0].pos * 0.5 + Vector3(0, 1.0, 0), 0.0)
+	var to := z - me.global_position
+	me.yaw = atan2(-to.x, -to.z)
+	await get_tree().create_timer(1.0).timeout
+	await snap("neu_08_domination")
+
+
+## Leben über der Stadt: Verkehr, Hologramm, Schriftzug und Dampf in jeder Arena mit Himmel
+func stadt() -> void:
+	for a in Data.ARENAS.size():
+		if str(Data.ARENAS[a].get("sky", "")) == "innen":
+			continue
+		Net.settings.merge({"mode": "dm", "arena": a, "bots": 1}, true)
+		Net.start_match()
+		await frames(5)
+		var g: Node3D = main.game
+		for f: Fighter in g.fighters:
+			f.is_bot = false
+		var me: Fighter = g.local_fighter
+		var near: float = Data.ARENAS[a].get("skyline", 50.0)
+		var i := 0
+		for goal: Vector3 in [Vector3(near - 13.0, 18.0, -(near - 13.0) * 0.62), Vector3(-(near - 15.0), 21.0, (near - 15.0) * 0.45)]:
+			var s: Dictionary = g.arena.spawns[0]
+			for o: Dictionary in g.arena.spawns:
+				if o.pos.distance_to(goal) > s.pos.distance_to(goal):
+					s = o
+			me.spawn_at(s.pos, 0.0)
+			var to := goal - me.eye_pos()
+			me.yaw = atan2(-to.x, -to.z)
+			me.pitch = atan2(to.y, Vector2(to.x, to.z).length()) * 0.6
+			await frames(40)
+			await snap("stadt_%d_%d" % [a, i])
+			i += 1

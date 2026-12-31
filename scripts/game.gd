@@ -15,6 +15,7 @@ const HEAD := 1
 const SHIELD := 2
 const BROKEN := 4
 const DIED := 8
+const MELEE := 16
 const HILL_RADIUS := 4.0
 const HILL_GOAL := 60.0  # Sekunden allein in der Zone
 const HILL_MOVE := 30.0
@@ -67,6 +68,15 @@ var event := ""  # laufendes Arena-Ereignis: "dark", "gravity"
 var event_t := 0.0
 var _event_wait := 0.0
 var _events := true
+var _nades: Array[Dictionary] = []  # fliegende Granaten
+var _pools: Array[Dictionary] = []  # brennender Boden
+var core := {}  # Kern in der Arena: {kind, pos, node, t}
+var _core_wait := 0.0
+var zones: Array[Dictionary] = []  # Domination: {pos, owner (-1 frei), heat (-1 Cyan .. 1 Magenta), node}
+var score := [0.0, 0.0]
+const ZONE_GOAL := 200.0
+const ZONE_RADIUS := 3.8
+const CORE_STAY := 40.0
 var _board_t := 0.0
 var _round := 0
 
@@ -92,6 +102,8 @@ func start(cfg: Dictionary) -> void:
 	_events = bool(cfg.get("events", true)) and mode != "range"
 	_event_wait = randf_range(40.0, 60.0)
 	_board_t = 0.0
+	_core_wait = randf_range(18.0, 26.0)
+	score = [0.0, 0.0]
 
 	arena = Arena.new()
 	add_child(arena)
@@ -101,6 +113,8 @@ func start(cfg: Dictionary) -> void:
 		hill_time = HILL_MOVE
 		_build_hill()
 		_move_hill(arena.pickups[0].pos if not arena.pickups.is_empty() else Vector3.ZERO, true)
+	elif mode == "zones":
+		_build_zones()
 	fx = Fx.new()
 	add_child(fx)
 	if mode != "range":
@@ -113,7 +127,7 @@ func start(cfg: Dictionary) -> void:
 	var sides := [0, 0]
 	for i in roster.size():
 		var place := i
-		if mode in ["team", "survival"]:
+		if mode in ["team", "zones", "survival"]:
 			# Jede Seite startet auf ihrer Hälfte der Startplätze
 			var side := clampi(int(roster[i].get("team", 0)), 0, 1)
 			place = sides[side] + side * (arena.spawns.size() / 2)
@@ -153,6 +167,8 @@ func _on_late_player(entry: Dictionary) -> void:
 	for i in arena.barrels.size():
 		if not arena.barrels[i].on:
 			_rpc_barrel.rpc_id(int(entry.peer), i, false, true)
+	if not core.is_empty():
+		_rpc_core.rpc_id(int(entry.peer), int(core.kind), core.pos)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -179,6 +195,11 @@ func stop() -> void:
 	fighters.clear()
 	by_fid.clear()
 	_projectiles.clear()
+	_nades.clear()
+	_pools.clear()
+	core = {}
+	Fighter.core_at = Vector3.INF
+	zones.clear()
 	fx = null
 	_medals.died()
 	for c in get_children():
@@ -298,6 +319,7 @@ func _physics_process(dt: float) -> void:
 	elif is_instance_valid(local_fighter) and controls and not paused:
 		local_cmd = controls.read_frame(dt, local_fighter.look_scale(), false)
 		var now_ads := bool(local_cmd.ads)
+		controls.wheel_ok = Data.free_arms(mode) or mode == "range"
 		if now_ads and not _was_ads and controls.device != "keys" and Controls.aim_assist_level > 0:
 			_ads_snap_t = 0.14
 		_was_ads = now_ads
@@ -317,6 +339,8 @@ func _physics_process(dt: float) -> void:
 				local_fighter.cycle_weapon(int(local_cmd.weapon_step))
 		if bool(local_cmd.reload):
 			local_fighter.start_reload()
+		if int(local_cmd.pick) in local_fighter.unlocked_weapons:
+			local_fighter.set_weapon(int(local_cmd.pick))
 
 	if Net.is_host():
 		_host_step(dt, local_cmd)
@@ -441,6 +465,10 @@ func _step_views(dt: float) -> void:
 		watch.step(dt)
 	if is_instance_valid(hill_marker):
 		_paint_hill()
+	for z in zones:
+		_paint_zone(z)
+	if not core.is_empty() and is_instance_valid(core.node):
+		core.node.rotation.y += dt * 1.4
 	if event_t > 0.0:
 		_step_event(dt)
 
@@ -467,6 +495,14 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 		_step_hill(dt)
 		if _over:
 			return
+	elif mode == "zones":
+		_step_zones(dt)
+		if _over:
+			return
+	_step_core(dt)
+	_step_pools(dt)
+	if _over:
+		return
 	var space := get_world_3d().direct_space_state
 	# Step pickups respawn
 	for p in arena.pickups:
@@ -494,6 +530,9 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 		var want_jump := false
 		var want_dash := false
 		var want_reload := false
+		var want_duck := false
+		var want_melee := false
+		var want_nade := false
 
 		if f.is_local:
 			if not local_cmd.is_empty():
@@ -502,8 +541,15 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 				want_jump = bool(local_cmd.jump)
 				want_dash = bool(local_cmd.dash)
 				want_reload = bool(local_cmd.reload)
+				want_duck = bool(local_cmd.duck)
+				want_melee = bool(local_cmd.melee)
+				want_nade = bool(local_cmd.nade)
 		elif f.is_bot:
-			var bcmd := f.think_bot(dt, arena, fighters, mode, space, hill_pos if mode == "hill" else Vector3.INF)
+			var bcmd := f.think_bot(dt, arena, fighters, mode, space, _bot_goal(f))
+			want_duck = bool(bcmd.duck)
+			want_melee = bool(bcmd.melee)
+			if bcmd.nade is Vector3:
+				_throw(f, bcmd.nade)
 			mv = bcmd.move
 			want_fire = bool(bcmd.fire)
 			want_jump = bool(bcmd.jump)
@@ -520,6 +566,11 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 			want_jump = bool(f.remote_input.jump)
 			want_dash = bool(f.remote_input.dash)
 			want_reload = bool(f.remote_input.reload)
+			want_duck = bool(f.remote_input.duck)
+			want_melee = bool(f.remote_input.melee)
+			want_nade = bool(f.remote_input.nade)
+			f.remote_input.melee = false
+			f.remote_input.nade = false
 			f.remote_input.jump = false
 			f.remote_input.reload = false
 			# Dash kurz vormerken: Trifft er minimal vor Ablauf der Abklingzeit ein, geht er nicht verloren.
@@ -529,7 +580,21 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 
 		if want_reload:
 			f.start_reload()
-		f.step_movement(dt, mv, want_jump, want_dash, arena)
+		f.step_movement(dt, mv, want_jump, want_dash, arena, want_duck)
+		if want_melee:
+			if f.weapon().id == "blade":
+				want_fire = true
+				f.trigger_held = false
+			else:
+				_melee(f)
+		if want_nade:
+			_throw(f)
+		if f.melee_t > 0.0:
+			f.melee_t -= dt
+			if f.melee_t <= 0.0:
+				_melee_hit(f)
+				if _over:
+					return
 		f.foe_t -= dt
 		if arena.deadly and f.global_position.y < -14.0:
 			var foe := f.last_foe if f.foe_t > 0.0 and is_instance_valid(f.last_foe) else f
@@ -560,6 +625,7 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 			f.update_remote_visuals(dt)
 
 	_step_projectiles(dt, space, true)
+	_step_nades(dt, space, true)
 
 	# Broadcast snapshots at 30 Hz
 	if Net.online:
@@ -568,13 +634,13 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 			_sync_t = 1.0 / 30.0
 			var pack: Array = []
 			for f in fighters:
-				pack.append([f.fid, f.global_position, f.yaw, f.pitch, f.hp, f.shield, int(f.alive) | int(f.infected) << 1 | int(f.boss) << 2, f.weapon_idx, f.ammo[f.weapon_idx], f.reload_t, f.respawn_t])
+				pack.append([f.fid, f.global_position, f.yaw, f.pitch, f.hp, f.shield, int(f.alive) | int(f.infected) << 1 | int(f.boss) << 2 | int(f.low) << 3 | int(f.slide_t > 0.0) << 4 | f.power << 5, f.weapon_idx, f.ammo[f.weapon_idx], f.reload_t, f.respawn_t, f.nades])
 			_rpc_snapshot.rpc(time_left, pack)
 		_board_t -= dt
 		if _board_t <= 0.0:
 			# Der Punktestand ändert sich selten und geht deshalb getrennt und seltener raus
 			_board_t = 0.2
-			_rpc_board.rpc(_board(), hill_pos, hill_time, survival_wave)
+			_rpc_board.rpc(_board(), hill_pos, hill_time, survival_wave, [score] + zones.map(func(z: Dictionary) -> Array: return [z.owner, z.heat]))
 
 
 func _board() -> Array:
@@ -586,9 +652,14 @@ func _board() -> Array:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_board(rows: Array, zone: Vector3, zone_time: float, wave: int) -> void:
+func _rpc_board(rows: Array, zone: Vector3, zone_time: float, wave: int, fields := []) -> void:
 	if not active:
 		return
+	if mode == "zones" and fields.size() == zones.size() + 1:
+		score = fields[0]
+		for i in zones.size():
+			zones[i].heat = float(fields[i + 1][1])
+			_own_zone(i, int(fields[i + 1][0]))
 	survival_wave = wave
 	hill_time = zone_time
 	if mode == "hill" and not zone.is_equal_approx(hill_pos):
@@ -606,7 +677,7 @@ func _rpc_board(rows: Array, zone: Vector3, zone_time: float, wave: int) -> void
 func _client_step(dt: float, local_cmd: Dictionary) -> void:
 	if is_instance_valid(local_fighter):
 		if local_fighter.alive and not local_cmd.is_empty():
-			local_fighter.step_movement(dt, local_cmd.move, bool(local_cmd.jump), bool(local_cmd.dash), arena)
+			local_fighter.step_movement(dt, local_cmd.move, bool(local_cmd.jump), bool(local_cmd.dash), arena, bool(local_cmd.duck))
 			# Smoothly reconcile toward authoritative host position
 			var err := local_fighter.global_position.distance_to(local_fighter.net_pos)
 			if err > 4.0:
@@ -617,20 +688,28 @@ func _client_step(dt: float, local_cmd: Dictionary) -> void:
 
 		var mv: Vector2 = local_cmd.get("move", Vector2.ZERO)
 		_rpc_client_input.rpc_id(1, mv, local_fighter.yaw, local_fighter.pitch,
-			bool(local_cmd.get("fire", false)), local_fighter.ads,
-			bool(local_cmd.get("jump", false)), local_fighter.weapon_idx)
+			int(bool(local_cmd.get("fire", false))) | int(local_fighter.ads) << 1 | int(bool(local_cmd.get("jump", false))) << 2 | int(bool(local_cmd.get("duck", false))) << 3,
+			local_fighter.weapon_idx)
 		# Einmalige Tastendrücke gehen gesichert raus, sonst verschluckt ein verlorenes Paket den Dash.
-		if local_fighter.alive and (bool(local_cmd.get("dash", false)) or bool(local_cmd.get("reload", false))):
-			_rpc_client_press.rpc_id(1, bool(local_cmd.dash), bool(local_cmd.reload))
+		var press := int(bool(local_cmd.get("dash", false))) | int(bool(local_cmd.get("reload", false))) << 1 | int(bool(local_cmd.get("melee", false))) << 2 | int(bool(local_cmd.get("nade", false))) << 3
+		if local_fighter.alive and press != 0:
+			_rpc_client_press.rpc_id(1, press)
+			if press & 4 and local_fighter.weapon().id != "blade" and local_fighter.melee_cd <= 0.0 and local_fighter.reload_t <= 0.0:
+				# Der eigene Hieb ist sofort zu sehen, treffen lässt ihn der Gastgeber
+				local_fighter.melee_cd = Fighter.MELEE_CD
+				_lunge(local_fighter)
+				local_fighter.swing()
 
 	for f in fighters:
 		if not f.is_local:
 			f.update_remote_visuals(dt)
 	_step_projectiles(dt, get_world_3d().direct_space_state, false)
+	_step_nades(dt, get_world_3d().direct_space_state, false)
+	_step_pools(dt)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _rpc_client_input(mv: Vector2, yaw: float, pitch: float, fire: bool, ads: bool, jump: bool, wep: int) -> void:
+func _rpc_client_input(mv: Vector2, yaw: float, pitch: float, keys: int, wep: int) -> void:
 	if not Net.is_host() or not (mv.is_finite() and is_finite(yaw) and is_finite(pitch)):
 		return
 	var sender := multiplayer.get_remote_sender_id()
@@ -639,24 +718,27 @@ func _rpc_client_input(mv: Vector2, yaw: float, pitch: float, fire: bool, ads: b
 			f.remote_input.move = mv.limit_length(1.0)
 			f.remote_input.yaw = yaw
 			f.remote_input.pitch = clampf(pitch, -1.4, 1.4)
-			f.remote_input.fire = fire
-			f.remote_input.ads = ads
-			f.remote_input.jump = f.remote_input.jump or jump
+			f.remote_input.fire = bool(keys & 1)
+			f.remote_input.ads = bool(keys & 2)
+			f.remote_input.jump = f.remote_input.jump or bool(keys & 4)
+			f.remote_input.duck = bool(keys & 8)
 			f.remote_input.weapon = wep
 			return
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_client_press(dash: bool, reload: bool) -> void:
+func _rpc_client_press(keys: int) -> void:
 	if not Net.is_host():
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	for f in fighters:
 		if f.peer == sender:
-			if dash:
+			if keys & 1:
 				f.remote_input.dash = true
 				f.remote_input.dash_t = 0.2
-			f.remote_input.reload = f.remote_input.reload or reload
+			f.remote_input.reload = f.remote_input.reload or bool(keys & 2)
+			f.remote_input.melee = f.remote_input.melee or bool(keys & 4)
+			f.remote_input.nade = f.remote_input.nade or bool(keys & 8)
 			return
 
 
@@ -680,6 +762,11 @@ func _rpc_snapshot(t_left: float, pack: Array) -> void:
 		if int(item[6]) & 2:
 			_infect(f)
 		f.set_boss(bool(int(item[6]) & 4))
+		f.set_power(int(item[6]) >> 5)
+		f.nades = int(item[11])
+		if not f.is_local:
+			f.low = bool(int(item[6]) & 8)
+			f.slide_t = 0.1 if int(item[6]) & 16 else 0.0
 		if int(item[7]) != f.weapon_idx and (not f.is_local or mode == "gungame"):
 			f.set_weapon(int(item[7]))
 		if f.is_local:
@@ -701,8 +788,10 @@ func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
 	var origin := shooter.eye_pos()
 	var base_dir := shooter.aim_dir()
 	var spread := lerpf(float(w.spread), float(w.ads_spread), shooter.ads_t)
+	if shooter.low and shooter.slide_t <= 0.0:
+		spread *= 0.7  # Geduckt liegt die Waffe ruhiger
 	if shooter.is_bot:
-		spread += [0.055, 0.028, 0.010][diff]
+		spread += [0.034, 0.016, 0.006][diff]
 
 	if str(w.projectile) != "":
 		var dir := _spread_dir(base_dir, spread)
@@ -728,7 +817,7 @@ func _host_fire(shooter: Fighter, space: PhysicsDirectSpaceState3D) -> void:
 		var hit_pos: Vector3 = res.position
 		var col_obj: Variant = res.collider
 		if col_obj is Fighter and col_obj != shooter and col_obj.alive:
-			var head: bool = hit_pos.y > col_obj.global_position.y + 1.48 and w.id != "blade"
+			var head: bool = hit_pos.y > col_obj.global_position.y + col_obj.tall() - 0.34 and w.id != "blade"
 			var h: Array = hits.get_or_add(col_obj, [0.0, false, hit_pos])
 			h[0] += float(w.damage) * (float(w.get("head", 1.4)) if head else 1.0)
 			h[1] = h[1] or head
@@ -987,9 +1076,11 @@ func _infect(f: Fighter) -> void:
 		banner_event.emit("DU BIST INFIZIERT", "JAGE DIE LETZTEN RUNNER", Ui.MAGENTA)
 
 
-func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name: String, head := false, pos := Vector3.INF) -> void:
+func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name: String, head := false, pos := Vector3.INF, more := 0) -> void:
 	if not _can_damage(victim, attacker):
 		return
+	if attacker and attacker != victim and attacker.power == 1:
+		amount *= 1.6
 	if mode == "survival" and attacker and attacker.team == 1:
 		amount *= 1.0 + 0.12 * float(survival_wave - 1)
 	if mode == "oneshot" and attacker and attacker != victim:
@@ -1002,7 +1093,7 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 	if attacker and attacker != victim:
 		victim.last_foe = attacker
 		victim.foe_t = 6.0
-		var flags := (HEAD if head else 0) | (SHIELD if had_shield else 0) | (BROKEN if had_shield and victim.shield <= 0.0 else 0) | (DIED if died else 0)
+		var flags := (HEAD if head else 0) | (SHIELD if had_shield else 0) | (BROKEN if had_shield and victim.shield <= 0.0 else 0) | (DIED if died else 0) | more
 		if died and head:
 			attacker.heads += 1
 		if attacker.is_local:
@@ -1054,7 +1145,7 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 					banner_event.emit("WAFFEN-UPGRADE (%d/%d)" % [attacker.gg_tier + 1, Data.WEAPONS.size()], new_w.to_upper(), Ui.CYAN)
 				elif Net.online and attacker.peer > 1:
 					_rpc_gg_tier.rpc_id(attacker.peer, attacker.gg_tier)
-			elif mode == "team" and team_score(attacker.team) >= kill_limit:
+			if mode == "team" and team_score(attacker.team) >= kill_limit:
 				_finish_match(attacker)
 				return
 			elif mode in ["dm", "oneshot"] and attacker.kills >= kill_limit:
@@ -1099,6 +1190,8 @@ func _apply_pickup(f: Fighter, p: Dictionary) -> void:
 				used = true
 	if not used:
 		return
+	if f.nades < Fighter.NADES and Data.has_nades(mode) and not f.infected:
+		f.nades += 1  # Jede Aufnahme füllt auch eine Granate nach
 	p.active = false
 	p.timer = 14.0 if p.kind in ["railgun", "rocket"] else 10.0
 	if f.is_local:
@@ -1135,7 +1228,7 @@ func _show_hit(victim_fid: int, amount: float, flags: int, pos: Vector3) -> void
 	var victim: Fighter = by_fid.get(victim_fid, null)
 	var died := bool(flags & DIED)
 	var head := bool(flags & HEAD)
-	hit_event.emit({"victim": victim_fid, "name": victim.pname if victim else "", "dmg": amount, "head": head, "shield": bool(flags & SHIELD), "broken": bool(flags & BROKEN), "died": died, "pos": pos})
+	hit_event.emit({"victim": victim_fid, "name": victim.pname if victim else "", "dmg": amount, "head": head, "shield": bool(flags & SHIELD), "broken": bool(flags & BROKEN), "died": died, "melee": bool(flags & MELEE), "pos": pos})
 	if head:
 		Sfx.play("headshot", -3.0, 0.03)
 	elif flags & SHIELD:
@@ -1150,7 +1243,7 @@ func _show_hit(victim_fid: int, amount: float, flags: int, pos: Vector3) -> void
 	Sfx.play("kill", -2.0, 0.0)
 	Controls.rumble(110, 0.8, 0.9)
 	var first: bool = mode != "range" and is_instance_valid(local_fighter) and local_fighter.kills <= 1 and fighters.all(func(f: Fighter) -> bool: return f == local_fighter or f.kills == 0)
-	var medal := _medals.kill(Time.get_ticks_msec() * 0.001, head, str(local_fighter.weapon().id) if is_instance_valid(local_fighter) else "", first, victim_fid == _nemesis)
+	var medal := _medals.kill(Time.get_ticks_msec() * 0.001, head, "blade" if flags & MELEE else (str(local_fighter.weapon().id) if is_instance_valid(local_fighter) else ""), first, victim_fid == _nemesis)
 	if victim_fid == _nemesis:
 		_nemesis = -1
 	if not medal.is_empty():
@@ -1417,21 +1510,26 @@ func _move_hill(to: Vector3, first := false) -> void:
 
 
 func _build_hill() -> void:
-	hill_marker = Node3D.new()
-	add_child(hill_marker)
+	hill_marker = _ring(Vector3.ZERO, HILL_RADIUS)
+
+
+## Leuchtender Kreis mit durchscheinender Wand
+func _ring(at: Vector3, radius: float) -> Node3D:
+	var root := Node3D.new()
+	root.position = at
+	add_child(root)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hill_marker.set_meta("mat", mat)
 	var ring := TorusMesh.new()
-	ring.inner_radius = HILL_RADIUS - 0.14
-	ring.outer_radius = HILL_RADIUS
+	ring.inner_radius = radius - 0.14
+	ring.outer_radius = radius
 	ring.rings = 48
 	var wall := CylinderMesh.new()
-	wall.top_radius = HILL_RADIUS
-	wall.bottom_radius = HILL_RADIUS
+	wall.top_radius = radius
+	wall.bottom_radius = radius
 	wall.height = 2.6
 	wall.cap_top = false
 	wall.cap_bottom = false
@@ -1440,10 +1538,11 @@ func _build_hill() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m[0]
 		mi.position.y = m[1]
-		mi.material_override = mat if m[2] == 1.0 else mat.duplicate()
+		mi.material_override = mat.duplicate()
 		mi.set_meta("part", m[2])
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hill_marker.add_child(mi)
+		root.add_child(mi)
+	return root
 
 
 ## Blau frei, grün meine, gelb umkämpft, magenta gehalten von jemand anderem
@@ -1460,6 +1559,509 @@ func _paint_hill() -> void:
 	var col := hill_color()
 	for mi: MeshInstance3D in hill_marker.get_children():
 		mi.material_override.albedo_color = Color(col, float(mi.get_meta("part")))
+
+
+# --- Nahkampf ---------------------------------------------------------------------
+
+const MELEE_REACH := 2.7
+const MELEE_DAMAGE := 60.0
+
+
+## Gegner vor der Klinge: der nächste in Reichweite, den kein Hindernis verdeckt
+func _melee_target(f: Fighter, reach: float, cone: float) -> Fighter:
+	var eye := f.eye_pos()
+	var best: Fighter = null
+	var best_d := reach
+	for o in fighters:
+		if o == f or not o.alive or f.friend(o):
+			continue
+		var to := o.body_point(eye) - eye
+		var d := to.length()
+		if d < best_d and (d < 0.9 or f.aim_dir().dot(to / d) > cone) and _clear_line(eye, o.body_point(eye)):
+			best_d = d
+			best = o
+	return best
+
+
+## Ist der Gegner knapp außer Reichweite, setzt ein kurzer Satz nach
+func _lunge(f: Fighter) -> void:
+	var t := _melee_target(f, 5.2, 0.9)
+	if t:
+		var to := t.global_position - f.global_position
+		to.y = 0.0
+		if to.length() > 1.5:
+			f.slide_t = 0.0
+			f.dash_dir = to.normalized()
+			f.dash_t = 0.13
+
+
+func _melee(f: Fighter) -> void:
+	if f.melee_cd > 0.0 or f.reload_t > 0.0:
+		return
+	f.melee_cd = Fighter.MELEE_CD
+	f.melee_t = 0.13
+	f.fire_cd = maxf(f.fire_cd, 0.45)
+	_lunge(f)
+	f.swing()
+	if Net.online:
+		_rpc_swing.rpc(f.fid)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_swing(fid: int) -> void:
+	var f: Fighter = by_fid.get(fid, null)
+	if active and f and not f.is_local:
+		f.swing()
+
+
+func _melee_hit(f: Fighter) -> void:
+	var t := _melee_target(f, MELEE_REACH, 0.55)
+	if t == null:
+		return
+	var way := (t.global_position - f.global_position) * Vector3(1, 0, 1)
+	# Von hinten sitzt der Hieb tödlich
+	var back := way.length() > 0.2 and Vector3(-sin(t.yaw), 0, -cos(t.yaw)).dot(way.normalized()) > 0.45
+	var at := t.body_point(f.eye_pos())
+	_melee_fx(at, way.normalized())
+	if Net.online:
+		_rpc_melee_fx.rpc(at, way.normalized())
+	_damage_fighter(t, f, 400.0 if back else MELEE_DAMAGE, "Nahkampf", false, at, MELEE)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_melee_fx(at: Vector3, way: Vector3) -> void:
+	if active:
+		_melee_fx(at, way)
+
+
+func _melee_fx(at: Vector3, way: Vector3) -> void:
+	fx.body_hit(at, way, false, false, Color("33ff99"))
+	fx.sparks(at, -way, Color("8affc8"), 16, 7.0, 1.0, 0.35)
+	Sfx.play_3d("hit", at, 1.0)
+
+
+# --- Granaten ---------------------------------------------------------------------
+
+const NADE_SPEED := 17.0
+const NADE_PULL := 15.0
+
+
+## to: Ziel eines Bots, sonst geht der Wurf in Blickrichtung
+func _throw(f: Fighter, to := Vector3.INF) -> void:
+	if f.nades <= 0 or f.nade_cd > 0.0 or f.infected or not Data.has_nades(mode):
+		return
+	f.nades -= 1
+	f.nade_cd = 0.7
+	f.fire_cd = maxf(f.fire_cd, 0.35)
+	var from := f.eye_pos() + f.aim_dir() * 0.35
+	var vel := f.aim_dir() * NADE_SPEED + Vector3(0, 3.2, 0) + f.velocity * Vector3(0.6, 0.2, 0.6)
+	if to.is_finite():
+		var flat := (to - from) * Vector3(1, 0, 1)
+		var t := clampf(flat.length() / 13.0, 0.35, 1.5)
+		vel = flat / t + Vector3(0, (to.y - from.y) / t + NADE_PULL * 0.5 * t, 0)
+	var id := randi()
+	_add_nade(id, f.fid, f.nade_kind, from, vel)
+	if Net.online:
+		_rpc_nade.rpc(id, f.fid, f.nade_kind, from, vel)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_nade(id: int, by: int, kind: int, pos: Vector3, vel: Vector3) -> void:
+	if active:
+		_add_nade(id, by, clampi(kind, 0, Data.NADES.size() - 1), pos, vel)
+
+
+func _add_nade(id: int, by: int, kind: int, pos: Vector3, vel: Vector3) -> void:
+	var info: Dictionary = Data.NADES[kind]
+	var node := Node3D.new()
+	if DisplayServer.get_name() != "headless":
+		for part: Array in [[0.085, 0.17, Arena.pbr_mat("metal_plate", Color("3b434e"), Vector3.ONE * 3.0, 0.6, 0.8)], [0.092, 0.035, Arena.neon_mat(info.color, 4.0)]]:
+			var m := MeshInstance3D.new()
+			var c := CylinderMesh.new()
+			c.top_radius = part[0]
+			c.bottom_radius = part[0]
+			c.height = part[1]
+			c.radial_segments = 14
+			m.mesh = c
+			m.material_override = part[2]
+			node.add_child(m)
+		var lamp := OmniLight3D.new()
+		lamp.light_color = info.color
+		lamp.light_energy = 1.6
+		lamp.omni_range = 3.5
+		node.add_child(lamp)
+	node.position = pos
+	add_child(node)
+	node.reset_physics_interpolation()
+	_nades.append({"id": id, "by": by, "kind": kind, "pos": pos, "vel": vel, "t": float(info.fuse), "node": node, "spin": Vector3(randf(), randf(), randf()).normalized(), "trail": 0.0, "beep": 0.0})
+	var f: Fighter = by_fid.get(by, null)
+	if f:
+		f.toss()
+
+
+func _step_nades(dt: float, space: PhysicsDirectSpaceState3D, host: bool) -> void:
+	for i in range(_nades.size() - 1, -1, -1):
+		var n := _nades[i]
+		n.t -= dt
+		n.vel.y -= NADE_PULL * dt
+		var next: Vector3 = n.pos + n.vel * dt
+		var q := PhysicsRayQueryParameters3D.create(n.pos, next, 3)
+		var by: Fighter = by_fid.get(n.by, null)
+		if by:
+			q.exclude = [by.get_rid()]
+		var hit := space.intersect_ray(q)
+		var bang: bool = n.t <= 0.0
+		if not hit.is_empty():
+			next = hit.position + hit.normal * 0.06
+			if hit.collider is Fighter or Data.NADES[n.kind].id == "brand":
+				bang = true
+			else:
+				var speed: float = n.vel.length()
+				n.vel = n.vel.bounce(hit.normal) * (0.42 if hit.normal.y > 0.6 else 0.55)
+				if speed > 3.0:
+					Sfx.play_3d("shell", next, 2.0)
+		n.pos = next
+		if is_instance_valid(n.node):
+			n.node.position = next
+			n.node.basis = Basis(n.spin, dt * minf(18.0, n.vel.length() * 1.6)) * n.node.basis
+			n.trail -= dt
+			if n.trail <= 0.0:
+				n.trail = 0.03
+				fx.sprite(1, next, Data.NADES[n.kind].color, 0.12, 0.02, 0.28, 1.3)
+		n.beep -= dt
+		if n.beep <= 0.0:
+			n.beep = 0.24
+			Sfx.play_3d("ui_tick", next, 6.0)
+		if n.pos.y < -30.0:
+			bang = true
+		if bang and (host or n.t < -1.0):
+			_nades.remove_at(i)
+			if is_instance_valid(n.node):
+				n.node.queue_free()
+			if host:
+				_nade_boom(n)
+				if _over:
+					return
+
+
+func _nade_boom(n: Dictionary) -> void:
+	var info: Dictionary = Data.NADES[n.kind]
+	var by: Fighter = by_fid.get(n.by, null)
+	var at: Vector3 = n.pos + Vector3(0, 0.12, 0)
+	if info.id == "brand":
+		# Das Feuer brennt auf dem Boden, auch wenn die Ladung an einer Wand zerplatzt
+		var ground := arena._down(get_world_3d().direct_space_state, at + Vector3(0, 0.2, 0), 9.0)
+		if ground and ground.normal != Vector3.ZERO:
+			at = ground.position + Vector3(0, 0.12, 0)
+	_nade_fx(n.kind, at, n.by)
+	if Net.online:
+		_rpc_nade_boom.rpc(n.id, n.kind, at, n.by)
+	for f in fighters:
+		if not _can_damage(f, by):
+			continue
+		var body := f.body_point(at)
+		var d := body.distance_to(at)
+		if d > float(info.radius) or not (_clear_line(at, body) or _clear_line(at, f.eye_pos())):
+			continue
+		var hurt := float(info.damage)
+		match str(info.id):
+			"splitter": hurt *= clampf(1.0 - 0.7 * maxf(0.0, d - 1.8) / (float(info.radius) - 1.8), 0.3, 1.0)
+			"emp":
+				hurt += f.shield
+				f.shield_delay = 6.0
+				_shock(f)
+		_damage_fighter(f, by, hurt * (0.5 if f == by else 1.0), str(info.name), false, body)
+		if _over:
+			return
+	if info.id == "splitter":
+		for b in arena.barrels.size():
+			if arena.barrels[b].on and at.distance_to(arena.barrels[b].pos) <= float(info.radius) * 0.8:
+				_fuses.append([b, 0.14, n.by])
+
+
+func _shock(f: Fighter) -> void:
+	f.emp_t = 3.5
+	if f.is_local:
+		Sfx.play("shield_break", -2.0)
+	elif Net.online and f.peer > 1:
+		_rpc_shock.rpc_id(f.peer)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_shock() -> void:
+	if active and is_instance_valid(local_fighter):
+		_shock(local_fighter)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_nade_boom(id: int, kind: int, at: Vector3, by: int) -> void:
+	if not active:
+		return
+	for i in _nades.size():
+		if _nades[i].id == id:
+			if is_instance_valid(_nades[i].node):
+				_nades[i].node.queue_free()
+			_nades.remove_at(i)
+			break
+	_nade_fx(clampi(kind, 0, Data.NADES.size() - 1), at, by)
+
+
+func _nade_fx(kind: int, at: Vector3, by: int) -> void:
+	var info: Dictionary = Data.NADES[kind]
+	match str(info.id):
+		"splitter":
+			_explode_fx(at, info.color, 5.0)
+			fx.sparks(at, Vector3.UP, Color("ffd27a"), 34, 13.0, 1.3, 0.6)
+		"emp":
+			_sound_at("shield_break", at, false)
+			_sound_at("plasma_hit", at, false)
+			for i in 3:
+				fx.sprite(2, at, info.color, 0.4 + i, float(info.radius) * (0.6 + 0.2 * i), 0.4 + i * 0.12, 2.2)
+			fx.sparks(at, Vector3.UP, info.color, 40, 12.0, 1.6, 0.7)
+			fx.light(at, info.color, 10.0, 16.0, 0.5)
+		"brand":
+			_explode_fx(at, info.color, 3.2)
+			_pools.append({"pos": at, "t": 5.0, "by": by, "tick": 0.0, "puff": 0.0, "r": float(info.radius)})
+
+
+## Brennender Boden: Schaden macht nur der Gastgeber, Flammen zeigt jedes Gerät
+func _step_pools(dt: float) -> void:
+	for i in range(_pools.size() - 1, -1, -1):
+		var p := _pools[i]
+		p.t -= dt
+		p.puff -= dt
+		if p.puff <= 0.0:
+			p.puff = 0.045
+			var a := randf() * TAU
+			var spot: Vector3 = p.pos + Vector3(cos(a), 0, sin(a)) * sqrt(randf()) * float(p.r) * 0.85
+			fx.sprite(1, spot, Color("ff7a1e").lerp(Color("ffd04a"), randf() * 0.5), 0.42, 0.12, randf_range(0.3, 0.55), 2.0 * clampf(p.t, 0.2, 1.0), Vector3(0, randf_range(1.6, 3.0), 0))
+			if randf() < 0.3:
+				fx.sprite(1, spot + Vector3(0, 0.8, 0), Color(0.16, 0.16, 0.19), 0.3, 0.9, 0.9, 0.25, Vector3(0, 1.6, 0))
+			if randf() < 0.25:
+				fx.light(p.pos + Vector3(0, 0.6, 0), Color("ff8a3a"), 3.4, 8.0, 0.25)
+				fx.sparks(spot, Vector3.UP, Color("ffb050"), 2, 4.0, 0.5, 0.6)
+		if Net.is_host():
+			p.tick -= dt
+			if p.tick <= 0.0:
+				p.tick = 0.3
+				var by: Fighter = by_fid.get(p.by, null)
+				for f in fighters:
+					var off := f.global_position - (p.pos as Vector3)
+					if absf(off.y) < 1.4 and Vector2(off.x, off.z).length() < float(p.r) and _can_damage(f, by):
+						_damage_fighter(f, by, 10.0 * (0.6 if f == by else 1.0), "Brandladung", false, f.global_position + Vector3(0, 0.6, 0))
+						if _over:
+							return
+		if p.t <= 0.0:
+			_pools.remove_at(i)
+
+
+# --- Kerne ------------------------------------------------------------------------
+
+func _step_core(dt: float) -> void:
+	if not _events or mode == "range":
+		return
+	if core.is_empty():
+		_core_wait -= dt
+		if _core_wait <= 0.0:
+			_drop_core()
+		return
+	core.t -= dt
+	for f in fighters:
+		if f.alive and not f.infected and f.global_position.distance_to(core.pos) < 1.9:
+			_take_core(f)
+			return
+	if core.t <= 0.0:
+		_send_core(0, Vector3.ZERO)
+
+
+## Der Platz liegt nahe der Mitte und ist von beiden Seiten ähnlich weit weg
+func _drop_core() -> void:
+	if not arena.nav_ready:
+		_core_wait = 1.0
+		return
+	var best := Vector3.INF
+	var least := 1e9
+	for i in 14:
+		var p := arena.random_goal(get_world_3d().direct_space_state)
+		var cost := absf(Vector2(p.x, p.z).length() - 7.0) + maxf(0.0, p.y - 3.0) * 2.0 + randf() * 5.0
+		for o in arena.pickups:
+			if p.distance_to(o.pos) < 3.0:
+				cost += 20.0
+		if cost < least:
+			least = cost
+			best = p
+	var kinds := [2, 3] if mode == "oneshot" else [1, 2, 3, 4]
+	_send_core(kinds.pick_random(), best)
+
+
+func _send_core(kind: int, pos: Vector3) -> void:
+	_rpc_core(kind, pos)
+	if Net.online:
+		_rpc_core.rpc(kind, pos)
+	if kind == 0:
+		_core_wait = randf_range(26.0, 40.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_core(kind: int, pos: Vector3) -> void:
+	if not active:
+		return
+	if not core.is_empty() and is_instance_valid(core.node):
+		core.node.queue_free()
+	core = {}
+	Fighter.core_at = pos if kind > 0 else Vector3.INF
+	if kind <= 0 or kind >= Data.CORES.size():
+		return
+	var info: Dictionary = Data.CORES[kind]
+	var node := Node3D.new()
+	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	node.position = pos
+	add_child(node)
+	if DisplayServer.get_name() != "headless":
+		var holo := arena._hologram(info.id, info.color)
+		holo.scale = Vector3.ONE * 1.35
+		holo.position.y = 1.35
+		node.add_child(holo)
+		var pillar := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.5
+		c.bottom_radius = 0.9
+		c.height = 26.0
+		c.cap_top = false
+		c.cap_bottom = false
+		pillar.mesh = c
+		pillar.position.y = 13.0
+		pillar.material_override = Fx.pillar_mat(info.color)
+		pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(pillar)
+		var lamp := OmniLight3D.new()
+		lamp.light_color = info.color
+		lamp.light_energy = 4.0
+		lamp.omni_range = 9.0
+		lamp.position.y = 1.6
+		node.add_child(lamp)
+	core = {"kind": kind, "pos": pos, "node": node, "t": CORE_STAY}
+	banner_event.emit("KERN: %s" % str(info.name).to_upper(), str(info.text), info.color)
+	Sfx.play("levelup", -8.0, 0.0)
+
+
+func _take_core(f: Fighter) -> void:
+	var kind := int(core.kind)
+	_send_core(0, Vector3.ZERO)
+	if kind == 4:
+		f.shield = Fighter.MAX_SHIELD * 3.0
+	else:
+		f.set_power(kind)
+	announce("%s HAT %s" % [f.pname.to_upper(), str(Data.CORES[kind].name).to_upper()], str(Data.CORES[kind].text), Data.CORES[kind].color)
+	Sfx.play_3d("pickup", f.global_position, 4.0)
+
+
+# --- Domination ---------------------------------------------------------------------
+
+## Drei Zonen: die Mitte und zwei, die sich gegenüberliegen
+func _build_zones() -> void:
+	zones.clear()
+	var spots: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	var far := -1.0
+	var near := 1e9
+	for p in arena.pickups:
+		var r := Vector2(p.pos.x, p.pos.z).length()
+		if r < near:
+			near = r
+			spots[1] = p.pos
+		for o in arena.pickups:
+			if r > 6.0 and absf(p.pos.y - o.pos.y) < 0.5 and p.pos.y < 2.0 and Vector2(p.pos.x + o.pos.x, p.pos.z + o.pos.z).length() < 1.5 and r > far:
+				far = r
+				spots[0] = p.pos
+				spots[2] = o.pos
+	if far < 0.0:
+		# Ohne passendes Paar liegen die äußeren Zonen vor zwei gegenüberliegenden Startplätzen
+		spots[0] = arena.spawns[0].pos * 0.7
+		spots[2] = -spots[0] + Vector3(0, spots[0].y * 2.0, 0)
+	for i in 3:
+		zones.append({"pos": spots[i], "owner": -1, "heat": 0.0, "node": _ring(spots[i], ZONE_RADIUS)})
+
+
+func zone_color(z: Dictionary) -> Color:
+	return Color("c8d4e4") if int(z.owner) < 0 else (Ui.CYAN if int(z.owner) == 0 else Ui.MAGENTA)
+
+
+func _paint_zone(z: Dictionary) -> void:
+	var col := zone_color(z)
+	# Wird die Zone gerade gedreht, pulst sie
+	var full := 0.0 if int(z.owner) < 0 else (-1.0 if int(z.owner) == 0 else 1.0)
+	var busy := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.012) if absf(float(z.heat) - full) > 0.05 else 1.0
+	for mi: MeshInstance3D in z.node.get_children():
+		mi.material_override.albedo_color = Color(col, float(mi.get_meta("part")) * busy)
+
+
+func _in_zone(z: Dictionary, f: Fighter) -> bool:
+	var off := f.global_position - (z.pos as Vector3)
+	return f.alive and absf(off.y) < 2.5 and Vector2(off.x, off.z).length() < ZONE_RADIUS
+
+
+func _step_zones(dt: float) -> void:
+	for i in zones.size():
+		var z := zones[i]
+		var n := [0, 0]
+		for f in fighters:
+			if _in_zone(z, f):
+				n[f.team] += 1
+		if (n[0] == 0) != (n[1] == 0):
+			var side := 0 if n[0] > 0 else 1
+			var to := -1.0 if side == 0 else 1.0
+			var before := float(z.heat)
+			z.heat = move_toward(before, to, dt * (0.32 + 0.14 * mini(2, n[side] - 1)))
+			if int(z.owner) == 1 - side and signf(z.heat) != signf(before):
+				_own_zone(i, -1)
+			if is_equal_approx(z.heat, to) and int(z.owner) != side:
+				_own_zone(i, side)
+				for f in fighters:
+					if f.team == side and _in_zone(z, f):
+						f.hill_score += 1.0
+		elif n[0] == 0 and int(z.owner) >= 0:
+			z.heat = move_toward(float(z.heat), -1.0 if int(z.owner) == 0 else 1.0, dt * 0.2)
+		if int(z.owner) >= 0:
+			score[int(z.owner)] += dt
+	for side in 2:
+		if score[side] >= ZONE_GOAL:
+			for f in ranked_fighters():
+				if f.team == side:
+					_finish_match(f)
+					return
+
+
+func _own_zone(i: int, side: int) -> void:
+	var z := zones[i]
+	if int(z.owner) == side:
+		return
+	z.owner = side
+	if side < 0:
+		return
+	var letter := "ABC"[i]
+	var mine := is_instance_valid(local_fighter) and local_fighter.team == side
+	banner_event.emit("ZONE %s %s" % [letter, "GESICHERT" if mine else "VERLOREN"], "TEAM %s HÄLT DIE ZONE" % ("CYAN" if side == 0 else "MAGENTA"), Ui.CYAN if side == 0 else Ui.MAGENTA)
+	Sfx.play("levelup" if mine else "hurt_shield", -6.0, 0.0)
+
+
+## Wohin es einen Bot in den Zonenmodi zieht
+func _bot_goal(f: Fighter) -> Vector3:
+	if mode == "hill":
+		return hill_pos
+	if mode != "zones":
+		return Vector3.INF
+	var best := Vector3.INF
+	var least := 1e9
+	for i in zones.size():
+		var z := zones[i]
+		var cost := f.global_position.distance_to(z.pos)
+		if int(z.owner) == f.team:
+			cost += 34.0  # Eigene Zonen bewacht nur, wer ohnehin dort ist
+		cost += absf(float((f.fid * 7 + i * 5) % 9)) * 1.6  # sonst laufen alle zur selben
+		if cost < least:
+			least = cost
+			best = z.pos
+	return best
 
 
 # --- Arena-Ereignisse ------------------------------------------------------------
@@ -1521,6 +2123,8 @@ func _end_event() -> void:
 
 
 func team_score(team: int) -> int:
+	if mode == "zones":
+		return int(score[team])
 	var score := 0
 	for f in fighters:
 		if f.team == team:
@@ -1540,7 +2144,7 @@ func _finish_match(forced_winner: Fighter = null) -> void:
 			if not candidate.infected:
 				winner = candidate
 				break
-	if mode == "team" and not forced_winner:
+	if Data.teams(mode) and not forced_winner:
 		winner = null
 		var a := team_score(0)
 		var b := team_score(1)
@@ -1551,7 +2155,7 @@ func _finish_match(forced_winner: Fighter = null) -> void:
 					break
 	if mode == "survival":
 		winner = null
-	elif mode not in ["team", "infection"] and not forced_winner and ranked.size() > 1:
+	elif mode not in ["team", "zones", "infection"] and not forced_winner and ranked.size() > 1:
 		var first := ranked[0]
 		var second := ranked[1]
 		if first.kills == second.kills and first.deaths == second.deaths and (mode != "gungame" or first.gg_tier == second.gg_tier) and (mode != "hill" or int(first.hill_score) == int(second.hill_score)):
@@ -1580,7 +2184,7 @@ func _finish_match(forced_winner: Fighter = null) -> void:
 		"arena": arena_idx,
 		"winner": _winner_name(winner, forced_winner != null),
 		"winner_infected": (forced_winner != null) if mode == "infection" else false,
-		"winner_team": winner.team if winner and mode == "team" else -1,
+		"winner_team": winner.team if winner and Data.teams(mode) else -1,
 		"winner_fid": winner.fid if winner else -1,
 		"final": forced_winner != null,
 		"rows": rows,
@@ -1601,7 +2205,7 @@ func _winner_name(w: Fighter, by_kill: bool) -> String:
 		return "Unentschieden"
 	match mode:
 		"infection": return "Infizierte" if by_kill else "Runner"
-		"team": return "Team Cyan" if w.team == 0 else "Team Magenta"
+		"team", "zones": return "Team Cyan" if w.team == 0 else "Team Magenta"
 	return w.pname
 
 

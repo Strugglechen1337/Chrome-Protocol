@@ -29,6 +29,9 @@ var _haze: ColorRect
 var _shot_cd := 0.0
 var _spread := 0.0
 var scope: Scope
+var _icons := {}  # Waffe -> Umriss für Kill-Feed und Waffenrad
+var _swap_t := 0.0  # Waffenleiste nach einem Wechsel kurz zeigen
+var _held := -1
 
 
 func _ready() -> void:
@@ -43,6 +46,13 @@ func _ready() -> void:
 		game.hit_event.connect(_on_hit)
 		game.hurt_event.connect(_on_hurt)
 		game.radar_ping.connect(_on_radar_ping)
+	for w in Data.WEAPONS:
+		var path := "res://assets/ui/waffen/%s.png" % w.id
+		if ResourceLoader.exists(path):
+			_icons[w.id] = load(path)
+			_icons[str(w.name)] = _icons[w.id]
+	if _icons.has("blade"):
+		_icons["Nahkampf"] = _icons["blade"]
 	_haze = ColorRect.new()
 	_haze.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -103,7 +113,7 @@ func _on_hit(h: Dictionary) -> void:
 	found.col = _hit_col
 	if h.died:
 		_kill_t = 1.9
-		_kill_text = ("KOPFTREFFER  ·  " if h.head else "ELIMINIERT  ·  ") + str(h.name)
+		_kill_text = ("KOPFTREFFER  ·  " if h.head else ("NIEDERGESTRECKT  ·  " if h.melee else "ELIMINIERT  ·  ")) + str(h.name)
 		_kill_xp = "+%d XP" % (150 if h.head else 100)
 
 
@@ -116,7 +126,9 @@ func _on_hurt(amount: float, from: Vector3) -> void:
 
 func _on_kill(killer: String, victim: String, weapon: String) -> void:
 	var txt := "%s  [%s]  ▶  %s" % [killer, weapon, victim] if killer != victim else "%s  (%s)" % [victim, weapon]
-	_feed.push_front({"text": txt, "t": 6.5})
+	var me: Fighter = game.me()
+	var mine := me and (me.pname == killer or me.pname == victim)
+	_feed.push_front({"text": txt, "t": 6.5, "a": killer, "b": victim, "w": weapon, "mine": mine})
 	if _feed.size() > 5:
 		_feed.pop_back()
 
@@ -157,7 +169,12 @@ func _process(dt: float) -> void:
 	if me and me.is_queued_for_deletion():
 		me = null
 	scope.step(dt, me)
+	_swap_t = maxf(0.0, _swap_t - dt)
 	if me:
+		if me.weapon_idx != _held:
+			if _held >= 0:
+				_swap_t = 1.6
+			_held = me.weapon_idx
 		if me.fire_cd > _shot_cd + 0.02:
 			_spread = minf(1.0, _spread + 0.55)
 			scope.shot()
@@ -189,8 +206,7 @@ func _draw() -> void:
 	if replay:
 		_draw_replay(f, w, h)
 	if me.alive and not other:
-		if game.mode == "hill":
-			_draw_goal(f, me)
+		_draw_marks(f, me)
 		if not me.scoped():
 			var wide := lerpf(8.0 + float(me.weapon().spread) * 260.0, 5.0, me.ads_t)
 			if me.has_scope():
@@ -238,6 +254,8 @@ func _draw() -> void:
 		sub_line = "%s  ·  RUNNER %d / %d" % ["INFIZIERT" if me.infected else "RUNNER", game.fighters.filter(func(r: Fighter) -> bool: return not r.infected).size(), game.fighters.size()]
 	elif game.mode == "hill":
 		sub_line = "DU %d / %d s  ·  %s %d s  ·  WECHSEL IN %d s" % [int(me.hill_score), int(game.HILL_GOAL), leader.pname, int(leader.hill_score), ceili(game.hill_time)]
+	elif game.mode == "zones":
+		sub_line = "%s  ·  CYAN %d : %d MAGENTA  /  %d" % ["DU: CYAN" if me.team == 0 else "DU: MAGENTA", game.team_score(0), game.team_score(1), int(game.ZONE_GOAL)]
 	elif game.mode == "team":
 		sub_line = "%s  ·  CYAN %d : %d MAGENTA  /  %d" % ["DU: CYAN" if me.team == 0 else "DU: MAGENTA", game.team_score(0), game.team_score(1), game.kill_limit]
 	elif game.mode == "gungame":
@@ -263,6 +281,21 @@ func _draw() -> void:
 	var fy := 54.0
 	for item in _feed:
 		var a := clampf(float(item.t), 0.0, 1.0)
+		if _icons.has(item.w) and item.a != item.b:
+			# Name, Umriss der Waffe, Name
+			var pic: Texture2D = _icons[item.w]
+			var pw := 22.0 * pic.get_width() / pic.get_height()
+			var la := f.get_string_size(item.a, 0, -1, 15).x
+			var lb := f.get_string_size(item.b, 0, -1, 15).x
+			var full := la + lb + pw + 40.0
+			draw_rect(Rect2(rx - full, fy - 17, full, 26), Color(0.04, 0.06, 0.11, 0.74 * a))
+			if item.mine:
+				draw_rect(Rect2(rx - full, fy - 17, 3, 26), Color(Ui.AMBER, a))
+			draw_string(f, Vector2(rx - full + 11, fy + 1), item.a, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(Ui.TEXT, a))
+			draw_texture_rect(pic, Rect2(rx - full + la + 20, fy - 15, pw, 22), false, Color(1.0, 0.78, 0.4, a))
+			draw_string(f, Vector2(rx - lb - 10, fy + 1), item.b, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(Ui.MAGENTA.lerp(Color.WHITE, 0.35), a))
+			fy += 30.0
+			continue
 		var tw := f.get_string_size(item.text, 0, -1, 15).x + 20.0
 		draw_rect(Rect2(rx - tw, fy - 16, tw, 24), Color(0.04, 0.06, 0.11, 0.72 * a))
 		draw_string(f, Vector2(rx - tw + 10, fy + 1), item.text, HORIZONTAL_ALIGNMENT_LEFT, tw, 15, Color(Ui.TEXT, a))
@@ -270,6 +303,8 @@ func _draw() -> void:
 
 	if not replay:
 		_draw_panels(f, me, inset, w, h)
+		if me.alive and not other:
+			_draw_wheel(f, me, cx, cy)
 
 	# Respawn banner
 	if other:
@@ -308,6 +343,9 @@ func _draw_panels(f: Font, me: Fighter, inset: Vector2, w: float, h: float) -> v
 	draw_string(f, Vector2(bx + 12, by + 20), "SCHILD", HORIZONTAL_ALIGNMENT_LEFT, 70, 13, Ui.CYAN)
 	draw_rect(Rect2(bx + 76, by + 10, 174, 12), Color("0a1322"))
 	draw_rect(Rect2(bx + 76, by + 10, 174.0 * clampf(me.shield / Fighter.MAX_SHIELD, 0.0, 1.0), 12), Ui.CYAN)
+	if me.shield > Fighter.MAX_SHIELD:
+		# Panzerung über dem normalen Schild
+		draw_rect(Rect2(bx + 76, by + 10, 174.0 * clampf((me.shield - Fighter.MAX_SHIELD) / (Fighter.MAX_SHIELD * 2.0), 0.0, 1.0), 12), Color("dff6ff"))
 	# Health bar
 	draw_string(f, Vector2(bx + 12, by + 46), "HP %d" % ceili(me.hp), HORIZONTAL_ALIGNMENT_LEFT, 70, 18, Ui.GREEN if me.hp > 35 else Ui.MAGENTA)
 	draw_rect(Rect2(bx + 76, by + 32, 174, 16), Color("0a1322"))
@@ -317,6 +355,8 @@ func _draw_panels(f: Font, me: Fighter, inset: Vector2, w: float, h: float) -> v
 	draw_string(f, Vector2(bx + 12, by + 70), "DASH", HORIZONTAL_ALIGNMENT_LEFT, 70, 13, Ui.AMBER if dash_frac >= 0.99 else Ui.MUTED)
 	draw_rect(Rect2(bx + 76, by + 60, 174, 10), Color("0a1322"))
 	draw_rect(Rect2(bx + 76, by + 60, 174.0 * dash_frac, 10), Ui.AMBER)
+
+	_draw_gear(f, me, bx, by)
 
 	# Bottom-right Weapon & Ammo (shifted up slightly if touch controls are active)
 	var wy := h - (104.0 if (controls == null or controls.device != "touch") else 375.0)
@@ -336,8 +376,83 @@ func _draw_panels(f: Font, me: Fighter, inset: Vector2, w: float, h: float) -> v
 		var next_txt := "FINALE!" if me.gg_tier >= Data.WEAPONS.size() - 1 else ("Nächste: " + str(Data.WEAPONS[me.gg_tier + 1].name))
 		draw_string(f, Vector2(wx + 110, wy + 70), next_txt, HORIZONTAL_ALIGNMENT_RIGHT, 148, 13, Ui.CYAN)
 	else:
-		var hint := ("RB Vergrößerung" if me.scoped() else "RB/Y Wechsel") if (controls and controls.device == "pad") else ("Rad / Q Vergrößerung" if me.scoped() else "1-9 / Q Wechsel")
-		draw_string(f, Vector2(wx + 110, wy + 70), hint, HORIZONTAL_ALIGNMENT_RIGHT, 148, 13, Ui.MUTED)
+		var hint := ("RB Vergrößerung" if me.scoped() else "RB Wechsel · halten: Rad") if (controls and controls.device == "pad") else ("Rad / Q Vergrößerung" if me.scoped() else "1-9 / Q Wechsel")
+		draw_string(f, Vector2(wx + 84, wy + 70), hint, HORIZONTAL_ALIGNMENT_RIGHT, 176, 12, Ui.MUTED)
+	if _icons.has(wep.id):
+		var pic: Texture2D = _icons[wep.id]
+		var ph := 34.0
+		var pw := minf(112.0, ph * pic.get_width() / pic.get_height())
+		ph = pw * pic.get_height() / pic.get_width()
+		draw_texture_rect(pic, Rect2(wx + 260 - pw, wy + 30 - ph * 0.5, pw, ph), false, Color(wep.color.lerp(Color.WHITE, 0.4), 0.9))
+
+
+## Granaten und laufender Kern, über den Balken
+func _draw_gear(f: Font, me: Fighter, bx: float, by: float) -> void:
+	var y := by - 16.0
+	if Data.has_nades(game.mode) and not me.infected:
+		var info: Dictionary = Data.NADES[me.nade_kind]
+		var key := "Y" if controls and controls.device == "pad" else ("" if controls and controls.device == "touch" else "G")
+		for i in Fighter.NADES:
+			var c := Vector2(bx + 12 + i * 22, y - 2)
+			draw_circle(c, 8.0, Color(0.02, 0.03, 0.06, 0.75), true, -1.0, true)
+			if i < me.nades:
+				draw_circle(c, 5.6, info.color, true, -1.0, true)
+			draw_arc(c, 8.0, 0, TAU, 18, Color(info.color, 0.9 if i < me.nades else 0.3), 1.6, true)
+		_ink(f, Vector2(bx + 52, y + 3), "%s%s" % [str(info.name), "" if key.is_empty() else "  [%s]" % key], 13, Ui.TEXT if me.nades > 0 else Ui.MUTED)
+		y -= 26.0
+	if me.power > 0:
+		var info: Dictionary = Data.CORES[me.power]
+		var part := clampf(me.power_t / float(Fighter.CORE_TIME[me.power]), 0.0, 1.0)
+		_ink(f, Vector2(bx + 4, y - 4), "%s  %d s" % [str(info.name).to_upper(), ceili(maxf(0.0, me.power_t))], 18, info.color)
+		draw_rect(Rect2(bx + 4, y + 2, 250, 5), Color(0.02, 0.03, 0.06, 0.8))
+		draw_rect(Rect2(bx + 4, y + 2, 250.0 * part, 5), info.color)
+		y -= 34.0
+	if me.emp_t > 0.0:
+		_ink(f, Vector2(bx + 4, y - 2), "SYSTEM GESTÖRT  %.1f s" % me.emp_t, 16, Color("4ad8ff"))
+
+
+func _ink(f: Font, at: Vector2, text: String, sz: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, wide := -1.0) -> void:
+	draw_string_outline(f, at, text, align, wide, sz, 5, Color(0.02, 0.03, 0.06, 0.9 * col.a))
+	draw_string(f, at, text, align, wide, sz, col)
+
+
+## Waffenrad: neun Plätze im Kreis, der rechte Stick wählt
+func _draw_wheel(f: Font, me: Fighter, cx: float, cy: float) -> void:
+	if not controls or not controls.wheel:
+		return
+	var n := Data.WEAPONS.size()
+	var pick := Controls.wheel_slot(controls.wheel_dir) if controls.wheel_dir != Vector2.ZERO else me.weapon_idx
+	var mid := Vector2(cx, cy)
+	draw_circle(mid, 232.0, Color(0.02, 0.03, 0.07, 0.62), true, -1.0, true)
+	draw_arc(mid, 232.0, 0, TAU, 72, Color(Ui.CYAN, 0.7), 2.0, true)
+	draw_circle(mid, 88.0, Color(0.02, 0.03, 0.07, 0.7), true, -1.0, true)
+	draw_arc(mid, 88.0, 0, TAU, 48, Color(Ui.CYAN, 0.35), 1.5, true)
+	for i in n:
+		var ang := TAU * i / n - PI * 0.5
+		var w: Dictionary = me.arsenal[i]
+		var have := i in me.unlocked_weapons
+		var c := mid + Vector2.from_angle(ang) * 160.0
+		if i == pick:
+			var pts := PackedVector2Array()
+			for k in 13:
+				pts.append(mid + Vector2.from_angle(ang + (k / 12.0 - 0.5) * TAU / n) * 230.0)
+			for k in 13:
+				pts.append(mid + Vector2.from_angle(ang + (0.5 - k / 12.0) * TAU / n) * 90.0)
+			draw_colored_polygon(pts, Color(w.color if have else Ui.MUTED, 0.3))
+		var col: Color = (w.color as Color).lerp(Color.WHITE, 0.45) if have else Color(0.4, 0.44, 0.5, 0.45)
+		if _icons.has(w.id):
+			var pic: Texture2D = _icons[w.id]
+			var pw := 92.0
+			var ph := pw * pic.get_height() / pic.get_width()
+			if ph > 46.0:
+				pw *= 46.0 / ph
+				ph = 46.0
+			draw_texture_rect(pic, Rect2(c - Vector2(pw, ph) * 0.5, Vector2(pw, ph)), false, col)
+		if have and w.id != "blade":
+			_ink(f, c + Vector2(-40, 34), "%d / %d" % [me.ammo[i], int(w.mag)], 12, Ui.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 80)
+	var chosen: Dictionary = me.arsenal[pick]
+	_ink(f, mid + Vector2(-86, -4), str(chosen.name).to_upper(), 18, chosen.color, HORIZONTAL_ALIGNMENT_CENTER, 172)
+	_ink(f, mid + Vector2(-86, 18), str(chosen.type) if pick in me.unlocked_weapons else "nicht dabei", 12, Ui.MUTED, HORIZONTAL_ALIGNMENT_CENTER, 172)
 
 
 ## Ansage zum Abschuss: springt groß ins Bild und zieht sich zusammen
@@ -372,23 +487,57 @@ func _draw_replay(f: Font, w: float, h: float) -> void:
 	draw_string(f, Vector2(0, h - bar * 0.5 + 24), "WIEDERHOLUNG" + ("  ·  Respawn in %.1f s" % me.respawn_t if me.respawn_t > 0.0 and game.mode != "survival" else ""), HORIZONTAL_ALIGNMENT_CENTER, w, 14, Ui.MUTED)
 
 
-## Wegweiser zur Kontrollzone, am Bildrand wenn sie nicht im Blick ist
-func _draw_goal(f: Font, me: Fighter) -> void:
-	var goal: Vector3 = game.hill_pos + Vector3(0, 2.9, 0)
-	var far := me.global_position.distance_to(game.hill_pos)
-	if far < game.HILL_RADIUS or not is_instance_valid(me.cam):
+## Wegweiser: Kontrollzonen, Kern und Granaten in der Nähe
+func _draw_marks(f: Font, me: Fighter) -> void:
+	if game.mode == "hill":
+		_draw_goal(f, me, game.hill_pos, "ZONE", game.hill_color(), game.HILL_RADIUS)
+	for i in game.zones.size():
+		var z: Dictionary = game.zones[i]
+		_draw_goal(f, me, z.pos, "ABC"[i], game.zone_color(z), 0.0, clampf(absf(float(z.heat)), 0.0, 1.0), Ui.CYAN if float(z.heat) < 0.0 else Ui.MAGENTA)
+	if not game.core.is_empty():
+		var info: Dictionary = Data.CORES[int(game.core.kind)]
+		_draw_goal(f, me, game.core.pos, str(info.name).to_upper(), info.color, 1.5)
+	for n: Dictionary in game._nades:
+		var by: Fighter = game.by_fid.get(n.by, null)
+		if by and by != me and me.friend(by):
+			continue
+		var d := me.global_position.distance_to(n.pos)
+		if d > 9.0 or not is_instance_valid(me.cam):
+			continue
+		var at := me.cam.unproject_position(n.pos)
+		if me.cam.is_position_behind(n.pos) or not Rect2(Vector2(60, 60), size - Vector2(120, 120)).has_point(at):
+			var rel: Vector3 = Basis(Vector3.UP, me.yaw).inverse() * (n.pos - me.global_position)
+			at = size * 0.5 + Vector2(rel.x, rel.z).normalized() * 175.0
+		var col: Color = Data.NADES[n.kind].color
+		var puls := 1.0 + 0.18 * sin(Time.get_ticks_msec() * 0.02)
+		draw_circle(at, 15.0 * puls, Color(0.05, 0.01, 0.01, 0.75), true, -1.0, true)
+		draw_arc(at, 15.0 * puls, 0, TAU, 24, col, 2.5, true)
+		_ink(f, at + Vector2(-15, 8), "!", 22, col, HORIZONTAL_ALIGNMENT_CENTER, 30)
+
+
+## Raute mit Entfernung, am Bildrand wenn das Ziel nicht im Blick ist. part: Balken für eine umkämpfte Zone
+func _draw_goal(f: Font, me: Fighter, where: Vector3, text: String, col: Color, near: float, part := -1.0, part_col := Color.WHITE) -> void:
+	var goal := where + Vector3(0, 2.9, 0)
+	var far := me.global_position.distance_to(where)
+	if far < near or not is_instance_valid(me.cam):
 		return
 	var at := me.cam.unproject_position(goal)
 	var mid := size * 0.5
 	if me.cam.is_position_behind(goal):
 		at = mid + (mid - at).normalized() * size.length() + Vector2(0, size.y)
 	at = at.clamp(Vector2(70, 130), size - Vector2(70, 170))
-	var col: Color = game.hill_color()
-	for part: Array in [[13.0, Color(0, 0, 0, 0.55)], [10.0, col]]:
-		var r: float = part[0]
-		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), part[1])
-	draw_string_outline(f, at + Vector2(-60, 30), "ZONE %d m" % int(far), HORIZONTAL_ALIGNMENT_CENTER, 120, 14, 5, Color(0.02, 0.03, 0.06, 0.9))
-	draw_string(f, at + Vector2(-60, 30), "ZONE %d m" % int(far), HORIZONTAL_ALIGNMENT_CENTER, 120, 14, col)
+	var letter := text.length() == 1
+	for ply: Array in [[19.0 if letter else 13.0, Color(0, 0, 0, 0.55)], [16.0 if letter else 10.0, Color(col, 0.85)]]:
+		var r: float = ply[0]
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), ply[1])
+	if letter:
+		draw_string(f, at + Vector2(-12, 6), text, HORIZONTAL_ALIGNMENT_CENTER, 24, 18, Color(0.02, 0.03, 0.06))
+		if part >= 0.0 and part < 0.99:
+			draw_rect(Rect2(at + Vector2(-22, 20), Vector2(44, 5)), Color(0, 0, 0, 0.7))
+			draw_rect(Rect2(at + Vector2(-22, 20), Vector2(44.0 * part, 5)), part_col)
+		_ink(f, at + Vector2(-60, 40), "%d m" % int(far), 13, col, HORIZONTAL_ALIGNMENT_CENTER, 120)
+		return
+	_ink(f, at + Vector2(-90, 30), "%s %d m" % [text, int(far)], 14, col, HORIZONTAL_ALIGNMENT_CENTER, 180)
 
 
 ## Cyber-Radar oben links: zeigt Schuss-Pings in der Nähe, den Führenden im Gun Game und aktive Pickups
@@ -401,10 +550,20 @@ func _draw_radar(me: Fighter, inset: Vector2, leader: Fighter) -> void:
 	draw_arc(c, r * 0.5, 0.0, TAU, 28, Color(Ui.CYAN, 0.18), 1.0, true)
 	draw_line(c + Vector2(-r + 4, 0), c + Vector2(r - 4, 0), Color(Ui.CYAN, 0.14), 1.0)
 	draw_line(c + Vector2(0, -r + 4), c + Vector2(0, r - 4), Color(Ui.CYAN, 0.14), 1.0)
-	if game.event == "dark":
+	if game.event == "dark" or me.emp_t > 0.0:
 		draw_string(Ui.font(), c + Vector2(-r, 5), "KEIN SIGNAL", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 13, Ui.AMBER)
 		return
 	var inv := Basis(Vector3.UP, me.yaw).inverse()
+	for i in game.zones.size():
+		var rel: Vector3 = inv * (game.zones[i].pos - me.global_position)
+		var at := c + (Vector2(rel.x, rel.z) / max_dist).limit_length(0.88) * (r - 6.0)
+		draw_circle(at, 7.0, Color(game.zone_color(game.zones[i]), 0.85), true, -1.0, true)
+		draw_string(Ui.font(), at + Vector2(-7, 4), "ABC"[i], HORIZONTAL_ALIGNMENT_CENTER, 14, 11, Color(0.02, 0.03, 0.06))
+	if not game.core.is_empty():
+		var rel: Vector3 = inv * (game.core.pos - me.global_position)
+		var at := c + (Vector2(rel.x, rel.z) / max_dist).limit_length(0.9) * (r - 6.0)
+		var kc: Color = Data.CORES[int(game.core.kind)].color
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6), at + Vector2(-6, 0)]), kc)
 	if game.mode == "hill":
 		var rel: Vector3 = inv * (game.hill_pos - me.global_position)
 		draw_arc(c + (Vector2(rel.x, rel.z) / max_dist).limit_length(0.9) * (r - 6.0), 6.0, 0.0, TAU, 16, game.hill_color(), 2.5, true)
@@ -533,7 +692,7 @@ func _draw_scoreboard(f: Font, cx: float, cy: float) -> void:
 			col = r.side_color()
 		draw_string(f, Vector2(rect.position.x + 18, y), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, 36, 17, col)
 		draw_string(f, Vector2(rect.position.x + 54, y), r.pname, HORIZONTAL_ALIGNMENT_LEFT, 200, 17, col)
-		var info := ("%d/%d %s" % [mini(r.gg_tier + 1, Data.WEAPONS.size()), Data.WEAPONS.size(), r.weapon().name]) if game.mode == "gungame" else ("Zone %d s" % int(r.hill_score)) if game.mode == "hill" else str(r.weapon().name)
+		var info := ("%d/%d %s" % [mini(r.gg_tier + 1, Data.WEAPONS.size()), Data.WEAPONS.size(), r.weapon().name]) if game.mode == "gungame" else ("Zone %d s" % int(r.hill_score)) if game.mode == "hill" else ("%d Zonen" % int(r.hill_score)) if game.mode == "zones" else str(r.weapon().name)
 		draw_string(f, Vector2(rect.position.x + 260, y), info, HORIZONTAL_ALIGNMENT_LEFT, 160, 15, r.weapon().color)
 		draw_string(f, Vector2(rect.position.x + 420, y), "%d / %d" % [r.kills, r.deaths], HORIZONTAL_ALIGNMENT_RIGHT, 110, 17, col)
 		if Net.online:

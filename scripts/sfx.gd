@@ -3,7 +3,7 @@ extends Node
 
 const NAMES := ["pistol", "smg", "shotgun", "rifle", "plasma", "sniper", "railgun", "rocket", "blade",
 	"explosion", "plasma_hit", "impact", "whiz", "shell", "hit", "headshot", "hit_shield", "shield_break", "kill", "streak", "death",
-	"hurt", "hurt_shield", "step", "land", "jump", "dash", "jumppad", "pickup", "mag_out", "mag_in", "bolt", "draw", "zoom",
+	"hurt", "hurt_shield", "step", "land", "jump", "dash", "slide", "jumppad", "pickup", "mag_out", "mag_in", "bolt", "draw", "zoom",
 	"levelup", "xp", "win", "sticker", "ui_tick", "ui_click",
 	"wumms", "wumms_schwer", "medal_1", "medal_2", "medal_3", "medal_low"]
 ## Gesprochene Ansagen (tools/stimme.py)

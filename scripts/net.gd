@@ -14,14 +14,14 @@ signal host_moved(ready_now: bool)  # Der Gastgeber ist weg, ein Mitspieler füh
 const PORT := 47820
 const FIND_PORT := 47821
 const MAX_PLAYERS := 8
-const MAGIC := "CHROMEPROT5"
+const MAGIC := "CHROMEPROT6"
 const VOTE_TIME := 20.0
 
 var map_votes := {}
 var vote_arenas: Array = []  # drei Arenen zur Wahl
 var vote_left := -1.0  # Sekunden bis zur nächsten Runde, negativ = keine Abstimmung
 var players := {}  # peer_id -> {name, skin, ready, sys}
-var me := {"name": "Runner", "skin": 0, "ready": false, "sys": "pc", "guns": {}, "stickers": [], "effect": 0, "watch": false}
+var me := {"name": "Runner", "skin": 0, "ready": false, "sys": "pc", "guns": {}, "stickers": [], "effect": 0, "nade": 0, "watch": false}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}
 var settings := {"mode": "dm", "arena": -1, "bots": 3, "diff": 1, "minutes": 5, "kill_limit": 15, "events": true, "friends": true}
@@ -306,11 +306,12 @@ func _clean(info: Dictionary) -> Dictionary:
 		"guns": Profile.clean_loadout(info.get("guns", {})),
 		"stickers": Profile.clean_stickers(info.get("stickers", [])),
 		"effect": clampi(int(info.get("effect", 0)), 0, Profile.EFFECTS.size() - 1),
+		"nade": clampi(int(info.get("nade", 0)), 0, Data.NADES.size() - 1),
 	}
 
 
 func _entry(fid: int, peer: int, p: Dictionary) -> Dictionary:
-	return {"fid": fid, "peer": peer, "skin": p.skin, "name": p.name, "guns": p.guns, "stickers": p.stickers, "effect": p.get("effect", 0)}
+	return {"fid": fid, "peer": peer, "skin": p.skin, "name": p.name, "guns": p.guns, "stickers": p.stickers, "effect": p.get("effect", 0), "nade": p.get("nade", 0)}
 
 
 func changed_me() -> void:
@@ -481,7 +482,7 @@ func start_match() -> void:
 	var bots := int(settings.bots)
 	if mode == "survival":
 		bots = maxi(3, bots)
-	elif mode == "team" and together:
+	elif Data.teams(mode) and together:
 		bots = maxi(people, bots)  # Das Team der KI soll nicht in Unterzahl sein
 	bots = clampi(maxi(bots, 2 - people), 0, MAX_PLAYERS - people)
 	for i in bots:
@@ -491,6 +492,7 @@ func start_match() -> void:
 			"skin": Data.bot_skin(),
 			"name": names[i % names.size()],
 			"guns": Profile.bot_look(),
+			"nade": randi() % Data.NADES.size(),
 		})
 	_sides(roster, mode, people, together)
 	in_match = true
@@ -521,7 +523,7 @@ func _sides(roster: Array[Dictionary], mode: String, people: int, together: bool
 		"survival":
 			for e in roster:
 				e.team = 1 if int(e.peer) == 0 else 0
-		"team":
+		"team", "zones":
 			var count := [0, 0]
 			for i in roster.size():
 				var side := 0
@@ -538,7 +540,7 @@ func _sides(roster: Array[Dictionary], mode: String, people: int, together: bool
 ## Wer später kommt, geht ins kleinere Team, bei der Infektion zu den Infizierten
 func _late_side(entry: Dictionary) -> void:
 	match str(last_cfg.get("mode", "")):
-		"team":
+		"team", "zones":
 			var second: int = last_cfg.roster.filter(func(e: Dictionary) -> bool: return int(e.get("team", 0)) == 1).size()
 			entry.team = 1 if second * 2 < last_cfg.roster.size() else 0
 		"infection":

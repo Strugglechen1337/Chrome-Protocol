@@ -84,6 +84,42 @@ func visier() -> void:
 			await snap("visier_%s_%d" % [id, i])
 
 
+## Umrisse der Waffen für Kill-Feed und Waffenrad (schreibt assets/ui/waffen)
+func symbole() -> void:
+	DirAccess.make_dir_recursive_absolute("res://assets/ui/waffen")
+	for w in Data.WEAPONS:
+		var vp := SubViewport.new()
+		vp.size = Vector2i(1024, 512)
+		vp.transparent_bg = true
+		vp.own_world_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(vp)
+		var g := Gun.create(w)
+		vp.add_child(g)
+		var flat := StandardMaterial3D.new()
+		flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for m: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
+			for i in m.mesh.get_surface_count():
+				m.set_surface_override_material(i, flat)
+		var b := g.bounds()
+		var cam := Camera3D.new()
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = maxf(b.size.y, b.size.z * 0.5) * 1.06
+		vp.add_child(cam)
+		cam.look_at_from_position(b.get_center() + Vector3(-3, 0, 0), b.get_center())
+		cam.current = true
+		await frames(6)
+		await RenderingServer.frame_post_draw
+		var im := vp.get_texture().get_image()
+		im = im.get_region(im.get_used_rect().grow(4))
+		im.resize(256, maxi(1, roundi(256.0 * im.get_height() / im.get_width())), Image.INTERPOLATE_LANCZOS)
+		for y in im.get_height():
+			for x in im.get_width():
+				im.set_pixel(x, y, Color(1, 1, 1, im.get_pixel(x, y).a))
+		im.save_png("res://assets/ui/waffen/%s.png" % w.id)
+		vp.queue_free()
+
+
 ## Jede Arena aus Spielersicht von drei Plätzen und einmal von oben
 func arenen() -> void:
 	for a in range(2, Data.ARENAS.size()):

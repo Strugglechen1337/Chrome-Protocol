@@ -85,6 +85,25 @@ static func flash_mat(kind: int, facing := true) -> ShaderMaterial:
 	return _mats[key]
 
 
+## Lichtsäule, die nach oben ausläuft
+static func pillar_mat(col: Color) -> ShaderMaterial:
+	if not _mats.has("saeule"):
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec4 tint : source_color;
+void fragment(){
+	float edge = pow(abs(dot(NORMAL, VIEW)), 1.6);
+	float up = pow(clamp(UV.y * 2.0, 0.0, 1.0), 2.2);
+	ALBEDO = tint.rgb * edge * up * (0.75 + 0.25 * sin(UV.y * 70.0 + TIME * 5.0)) * 0.7;
+}"""
+		_mats["saeule"] = sh
+	var m := ShaderMaterial.new()
+	m.shader = _mats["saeule"]
+	m.set_shader_parameter("tint", col)
+	return m
+
+
 ## Leuchtende Fläche, die von from auf to wächst und verblasst
 func sprite(kind: int, pos: Vector3, col: Color, from: float, to: float, life: float, power := 2.0, vel := Vector3.ZERO) -> void:
 	if _off:

@@ -30,6 +30,10 @@ var _flinch := Vector2.ZERO
 var _stickers: Array[Node] = []
 var _marked := false  # Gegner: Rand leuchtet
 static var _foe_mat: ShaderMaterial
+static var _ghost_mat: ShaderMaterial
+var _ghost := false
+var _drop := 0.0
+var _slide := 0.0
 
 
 ## Dreht nur die Beine in Laufrichtung, der Oberkörper zielt weiter nach vorn und folgt dem Blick nach oben und unten.
@@ -37,6 +41,24 @@ class LegTurn extends SkeletonModifier3D:
 	var angle := 0.0
 	var tilt := 0.0
 	var lean := Vector2.ZERO  # Zusammenzucken bei Treffern
+	var fold := 0.0  # Hocke: 0 steht, 1 ganz unten
+	var slide := 0.0  # 0 Hocke, 1 Rutschen mit gestrecktem Bein
+
+	func _turn(sk: Skeleton3D, bone: String, by: float) -> void:
+		var i := sk.find_bone(bone)
+		var p := sk.get_bone_global_pose(i)
+		p.basis = Basis(Vector3.RIGHT, by) * p.basis
+		sk.set_bone_global_pose(i, p)
+
+	## Knie beugen, damit die Füße trotz tieferer Hüfte am Boden bleiben
+	func _fold_legs(sk: Skeleton3D) -> void:
+		var a := 1.02 * fold
+		_turn(sk, "thigh.L", -lerpf(a, 1.5 * fold, slide))
+		_turn(sk, "shin.L", lerpf(a * 2.0, 0.25 * fold, slide))
+		_turn(sk, "foot.L", -lerpf(a, -0.5 * fold, slide))
+		_turn(sk, "thigh.R", -lerpf(a, 1.15 * fold, slide))
+		_turn(sk, "shin.R", lerpf(a * 2.0, 2.3 * fold, slide))
+		_turn(sk, "foot.R", -lerpf(a, 0.5 * fold, slide))
 
 	func _process_modification_with_delta(_dt: float) -> void:
 		var sk := get_skeleton()
@@ -45,6 +67,8 @@ class LegTurn extends SkeletonModifier3D:
 			var p := sk.get_bone_global_pose(chest)
 			p.basis = Basis(Vector3.RIGHT, -tilt + lean.y) * Basis(Vector3.BACK, lean.x) * p.basis
 			sk.set_bone_global_pose(chest, p)
+		if fold > 0.01:
+			_fold_legs(sk)
 		if absf(angle) < 0.01:
 			return
 		var hips := sk.find_bone("hips")
@@ -127,6 +151,7 @@ func hold(w: Dictionary, look := {}) -> void:
 	_grip = "kurz" if w.shape in ["pistol", "blade"] else "lang"
 	_gun_home = HOLD[_grip] - (BLADE_GRIP if w.shape == "blade" else GRIP)
 	add_child(_gun)
+	_gun.visible = not _ghost
 	_place_gun()
 	_play("idle", 1.0)
 
@@ -135,11 +160,47 @@ func gun() -> Gun:
 	return _gun
 
 
+## Ducken und Rutschen: Der ganze Körper sinkt, die Beine knicken ein
+func stoop(k: float, sliding: bool, dt: float) -> void:
+	_slide = move_toward(_slide, 1.0 if sliding else 0.0, dt * 7.0)
+	if k <= 0.001 and _drop <= 0.001 and _slide <= 0.0:
+		return
+	_drop = lerpf(0.0, lerpf(0.46, 0.66, _slide), k)
+	legs.fold = k
+	legs.slide = _slide
+	_body.position.y = -_drop
+	_body.rotation.x = 0.3 * _slide * k
+
+
+## Zuschlagen oder werfen: Der Oberkörper schnellt vor
+func strike() -> void:
+	_kick = 1.0
+	_flinch = Vector2(0.35, -0.55)
+
+
+## Fast unsichtbar: nur ein schwacher Rand bleibt
+func ghost(on: bool) -> void:
+	_ghost = on
+	if on and not _ghost_mat:
+		_ghost_mat = ShaderMaterial.new()
+		_ghost_mat.shader = load("res://shaders/ghost.gdshader")
+	for m in _meshes:
+		if on:
+			m.set_meta("vorher", m.material_override)
+			m.material_override = _ghost_mat
+			m.material_overlay = null
+		elif m.has_meta("vorher"):
+			m.material_override = m.get_meta("vorher")
+			m.material_overlay = _base_overlay()
+	if is_instance_valid(_gun):
+		_gun.visible = not on
+
+
 ## Waffe um die Brust kippen, damit sie in den Händen bleibt
 func _place_gun() -> void:
 	if is_instance_valid(_gun):
 		var b := Basis(Vector3.RIGHT, _tilt)
-		_gun.transform = Transform3D(b, _pivot + b * (_gun_home - _pivot + Vector3(0, _kick * 0.012, _kick * 0.05)))
+		_gun.transform = Transform3D(b, _pivot + b * (_gun_home - _pivot + Vector3(0, _kick * 0.012, _kick * 0.05)) - Vector3(0, _drop, 0))
 
 
 func aim(pitch: float, dt: float) -> void:
@@ -168,7 +229,7 @@ func muzzle_point() -> Vector3:
 
 
 func _base_overlay() -> Material:
-	if not _marked:
+	if not _marked or _ghost:
 		return null
 	if not _foe_mat:
 		_foe_mat = ShaderMaterial.new()

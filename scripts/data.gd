@@ -5,6 +5,7 @@ const MODES := {
 	"dm": "Deathmatch",
 	"oneshot": "One Shot",
 	"team": "Team Deathmatch",
+	"zones": "Domination",
 	"hill": "King of the Hill",
 	"infection": "Cyber Infection",
 	"survival": "Survival",
@@ -14,6 +15,7 @@ const MODE_TEXT := {
 	"dm": "Jeder gegen jeden. Wer das Kill-Limit erreicht, gewinnt.",
 	"oneshot": "Jeder Treffer ist tödlich.",
 	"team": "Cyan gegen Magenta, die Abschüsse des Teams zählen zusammen.",
+	"zones": "Zwei Teams, drei Zonen. Jede gehaltene Zone bringt Punkte, 200 gewinnen.",
 	"hill": "Halte die leuchtende Zone allein. 60 Sekunden gewinnen.",
 	"infection": "Ein Infizierter jagt mit der Klinge, wer fällt, wechselt die Seite.",
 	"survival": "Alle gemeinsam gegen immer stärkere Wellen. Jede fünfte bringt einen Boss.",
@@ -21,9 +23,34 @@ const MODE_TEXT := {
 }
 
 
+## Wurfkörper: einer davon wird im Profil gewählt
+const NADES: Array[Dictionary] = [
+	{"id": "splitter", "name": "Splittergranate", "text": "Prallt ab und reißt alles im Umkreis mit", "damage": 105.0, "radius": 6.0, "fuse": 1.5, "color": Color("ff8a2a")},
+	{"id": "emp", "name": "EMP-Granate", "text": "Löscht Schilde, stört Radar und Dash", "damage": 22.0, "radius": 8.0, "fuse": 1.0, "color": Color("4ad8ff")},
+	{"id": "brand", "name": "Brandladung", "text": "Zerplatzt beim Aufprall und lässt den Boden brennen", "damage": 30.0, "radius": 3.4, "fuse": 3.0, "color": Color("ff5a1a")},
+]
+## Kerne erscheinen mitten im Match an einem Ort, um den sich alle streiten
+const CORES: Array[Dictionary] = [
+	{},
+	{"id": "kern_kraft", "name": "Überladung", "text": "60 % MEHR SCHADEN", "color": Color("ff3a5c")},
+	{"id": "kern_turbo", "name": "Turbo", "text": "SCHNELLER LAUFEN, DASH LÄDT SOFORT NACH", "color": Color("ffd21f")},
+	{"id": "kern_phantom", "name": "Phantom", "text": "FAST UNSICHTBAR", "color": Color("a86bff")},
+	{"id": "kern_panzer", "name": "Panzerung", "text": "DREIFACHER SCHILD", "color": Color("3aa8ff")},
+]
+
+
+static func has_nades(mode: String) -> bool:
+	return mode in ["dm", "team", "zones", "hill", "infection", "survival", "range"]
+
+
+## Zwei Teams, Cyan gegen Magenta
+static func teams(mode: String) -> bool:
+	return mode in ["team", "zones"]
+
+
 ## Modi, in denen man seine Waffen frei wechselt und Rail-V8 und Hydra-RL aufsammelt
 static func free_arms(mode: String) -> bool:
-	return mode in ["dm", "oneshot", "team", "hill", "infection", "survival"]
+	return mode in ["dm", "oneshot", "team", "zones", "hill", "infection", "survival"]
 
 
 ## Bots tragen nur Skins, die jeder hat; Prestige bleibt verdient

@@ -577,7 +577,7 @@ func _link(space: PhysicsDirectSpaceState3D, i: int, j: int, a: Vector3, b: Vect
 		if not _open(space, top + o + Vector3(0, 0.5, 0), over) or not _open(space, over, foot + o + Vector3(0, 0.3, 0)):
 			return
 	_nav.connect_points(high, low, false)
-	if drop < 1.45:
+	if drop < 2.75:  # springen und hochziehen
 		_nav.connect_points(low, high, false)
 
 

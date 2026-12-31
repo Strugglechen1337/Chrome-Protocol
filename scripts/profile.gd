@@ -64,6 +64,7 @@ const STICKERS: Array[Dictionary] = [
 static var prestige := 0
 static var unlock_floor := 1
 static var effect := 0
+static var nade := 0
 static var mastery := {}
 static var challenges := {}
 static var stats := {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "heads": 0, "shots": 0, "hit_shots": 0, "best_wave": 0}
@@ -83,6 +84,7 @@ static func load_all() -> void:
 	effect = clampi(int(c.get_value("profil", "effekt", 0)), 0, EFFECTS.size() - 1)
 	if int(EFFECTS[effect].level) > access_level():
 		effect = 0
+	nade = clampi(int(c.get_value("profil", "granate", 0)), 0, Data.NADES.size() - 1)
 	var saved_mastery: Variant = c.get_value("profil", "waffen_kills", {})
 	mastery = {}
 	if saved_mastery is Dictionary:
@@ -103,6 +105,7 @@ static func save_all() -> void:
 	c.set_value("profil", "prestige", prestige)
 	c.set_value("profil", "freigabe_stufe", unlock_floor)
 	c.set_value("profil", "effekt", effect)
+	c.set_value("profil", "granate", nade)
 	c.set_value("profil", "statistik", stats)
 	c.set_value("profil", "aufgaben", challenges)
 	c.set_value("profil", "waffen_kills", mastery)

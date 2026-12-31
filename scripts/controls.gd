@@ -41,6 +41,16 @@ var _dash_queued := false
 var _reload_queued := false
 var _weapon_step := 0
 var _weapon_direct := -1
+var _melee_queued := false
+var _nade_queued := false
+var _duck_t := 0.0  # Ein kurzer Druck reicht zum Rutschen
+var _touch_duck := false  # auf dem Touchscreen schaltet die Taste um
+var wheel := false  # Waffenrad offen
+var wheel_dir := Vector2.ZERO
+var wheel_ok := false  # Das Match erlaubt freie Waffenwahl
+var _wheel_t := -1.0  # wie lange die Wechseltaste schon gehalten wird
+var _wheel_pick := -1
+var _wheel_done := false
 
 
 static func rumble(ms: int, weak := 0.4, strong := 0.7) -> void:
@@ -63,6 +73,10 @@ static func apply_bindings() -> void:
 		"move_right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE],
 		"dash": [KEY_SHIFT],
+		"duck": [KEY_CTRL, KEY_C],
+		"melee": [KEY_V, KEY_F],
+		"nade": [KEY_G],
+		"weapon_prev": [],
 		"reload": [KEY_R],
 		"weapon_next": [KEY_Q],
 		"scoreboard": [KEY_TAB],
@@ -77,9 +91,13 @@ static func apply_bindings() -> void:
 		"fire": [["axis", JOY_AXIS_TRIGGER_RIGHT, 1.0]],
 		"ads": [["axis", JOY_AXIS_TRIGGER_LEFT, 1.0]],
 		"jump": [["btn", JOY_BUTTON_A], ["btn", JOY_BUTTON_LEFT_SHOULDER]],
-		"dash": [["btn", JOY_BUTTON_B], ["btn", JOY_BUTTON_LEFT_STICK]],
+		"dash": [["btn", JOY_BUTTON_B]],
+		"duck": [["btn", JOY_BUTTON_LEFT_STICK], ["btn", JOY_BUTTON_DPAD_LEFT]],
+		"melee": [["btn", JOY_BUTTON_RIGHT_STICK]],
+		"nade": [["btn", JOY_BUTTON_Y], ["btn", JOY_BUTTON_DPAD_RIGHT]],
+		"weapon_prev": [["btn", JOY_BUTTON_DPAD_UP]],
 		"reload": [["btn", JOY_BUTTON_X]],
-		"weapon_next": [["btn", JOY_BUTTON_RIGHT_SHOULDER], ["btn", JOY_BUTTON_Y]],
+		"weapon_next": [["btn", JOY_BUTTON_RIGHT_SHOULDER]],
 		"scoreboard": [["btn", JOY_BUTTON_BACK]],
 		"chat": [["btn", JOY_BUTTON_DPAD_DOWN]],
 		"pause": [["btn", JOY_BUTTON_START]],
@@ -111,7 +129,7 @@ static func apply_bindings() -> void:
 					jm.axis = p[1]
 					jm.axis_value = p[2]
 					InputMap.action_add_event(a, jm)
-	for m in [["fire", MOUSE_BUTTON_LEFT], ["ads", MOUSE_BUTTON_RIGHT]]:
+	for m in [["fire", MOUSE_BUTTON_LEFT], ["ads", MOUSE_BUTTON_RIGHT], ["melee", MOUSE_BUTTON_MIDDLE]]:
 		var mb := InputEventMouseButton.new()
 		mb.button_index = m[1]
 		InputMap.action_add_event(m[0], mb)
@@ -151,6 +169,9 @@ func _touch_buttons() -> Dictionary:
 		"dash": [Vector2(s.x - 224, s.y - 210), 42.0, "DASH", Ui.AMBER],
 		"reload": [Vector2(s.x - 322, s.y - 144), 38.0, "R", Ui.TEXT],
 		"weapon_next": [Vector2(s.x - 220, s.y - 310), 36.0, "WAFFE", Ui.CYAN],
+		"duck": [Vector2(s.x - 322, s.y - 52), 36.0, "RUTSCH", Ui.TEXT],
+		"melee": [Vector2(s.x - 318, s.y - 236), 36.0, "HIEB", Ui.GREEN],
+		"nade": [Vector2(s.x - 110, s.y - 352), 38.0, "WURF", Ui.AMBER],
 	}
 
 
@@ -205,7 +226,23 @@ func _input(e: InputEvent) -> void:
 	if e.is_action_pressed("reload"):
 		_reload_queued = true
 	if e.is_action_pressed("weapon_next"):
-		_weapon_step += 1
+		if wheel_ok and e is InputEventJoypadButton and not _on("ads"):
+			_wheel_t = 0.0  # Erst beim Loslassen steht fest, ob getippt oder gehalten wurde
+			_wheel_done = false
+		else:
+			_weapon_step += 1
+	elif e.is_action_released("weapon_next") and _wheel_t >= 0.0:
+		if not wheel:
+			_weapon_step += 1
+		_close_wheel()
+	if e.is_action_pressed("weapon_prev"):
+		_weapon_step -= 1
+	if e.is_action_pressed("duck"):
+		_duck_t = 0.14
+	if e.is_action_pressed("melee"):
+		_melee_queued = true
+	if e.is_action_pressed("nade"):
+		_nade_queued = true
 
 	if e is InputEventScreenTouch:
 		_handle_touch(e.index, e.position, e.pressed)
@@ -245,6 +282,12 @@ func _handle_touch(id: int, p: Vector2, down: bool) -> void:
 				_reload_queued = true
 			elif n == "weapon_next":
 				_weapon_step += 1
+			elif n == "duck":
+				_touch_duck = not _touch_duck
+			elif n == "melee":
+				_melee_queued = true
+			elif n == "nade":
+				_nade_queued = true
 			return
 	if p.x < size.x * 0.42 and p.y > size.y * 0.25 and move_stick_id == -1:
 		move_stick_id = id
@@ -268,6 +311,44 @@ func _drop_input() -> void:
 	move_vec = Vector2.ZERO
 	last_stick_activity = 0.0
 	held.clear()
+	_melee_queued = false
+	_nade_queued = false
+	_duck_t = 0.0
+	_touch_duck = false
+	wheel = false
+	_wheel_t = -1.0
+	_wheel_pick = -1
+
+
+## Waffenrad: Wechseltaste halten, mit dem rechten Stick wählen, loslassen
+func _step_wheel(dt: float) -> void:
+	if _wheel_t < 0.0:
+		return
+	_wheel_t += dt
+	if not wheel_ok:
+		_close_wheel()
+	elif _wheel_t > 0.17 and not wheel:
+		wheel = true
+		wheel_dir = Vector2.ZERO
+		Sfx.ui("ui_tick", -10.0)
+	if wheel:
+		var pads := Input.get_connected_joypads()
+		if not pads.is_empty():
+			var v := Vector2(Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X), Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y))
+			if v.length() > 0.45:
+				wheel_dir = v.normalized()
+
+
+func _close_wheel() -> void:
+	if wheel and wheel_dir != Vector2.ZERO:
+		_wheel_pick = wheel_slot(wheel_dir)
+	wheel = false
+	_wheel_t = -1.0
+
+
+## Platz auf dem Rad, oben beginnt die Pistole
+static func wheel_slot(dir: Vector2) -> int:
+	return posmod(roundi((dir.angle() + PI * 0.5) / TAU * Data.WEAPONS.size()), Data.WEAPONS.size())
 
 
 func _on(action: String) -> bool:
@@ -305,7 +386,7 @@ func read_look(dt: float, ads_mult := 1.0, friction := 1.0, ads_held := false) -
 	var pads := Input.get_connected_joypads()
 	var target_rate := Vector2.ZERO
 	var stick_mag := 0.0
-	if not pads.is_empty():
+	if not pads.is_empty() and not wheel:
 		var rx := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X)
 		var ry := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y)
 		var rvec := Vector2(rx, ry)
@@ -347,6 +428,10 @@ func read_frame(dt: float, ads_mult := 1.0, include_look := true) -> Dictionary:
 		"reload": false,
 		"weapon_step": 0,
 		"weapon_direct": -1,
+		"duck": false,
+		"melee": false,
+		"nade": false,
+		"pick": -1,
 	}
 	if not is_visible_in_tree() or menu_open:
 		_drop_input()
@@ -371,6 +456,17 @@ func read_frame(dt: float, ads_mult := 1.0, include_look := true) -> Dictionary:
 	out.reload = _reload_queued
 	out.weapon_step = _weapon_step
 	out.weapon_direct = _weapon_direct
+	_step_wheel(dt)
+	_duck_t = maxf(0.0, _duck_t - dt)
+	out.duck = Input.is_action_pressed("duck") or _duck_t > 0.0 or (_touch_duck and device == "touch")
+	out.melee = _melee_queued
+	out.nade = _nade_queued
+	out.pick = _wheel_pick
+	_melee_queued = false
+	_nade_queued = false
+	_wheel_pick = -1
+	if out.jump:
+		_touch_duck = false
 
 	_jump_queued = false
 	_dash_queued = false
@@ -394,7 +490,7 @@ func _draw() -> void:
 		var r: float = btns[n][1]
 		var lbl: String = btns[n][2]
 		var col: Color = btns[n][3]
-		var on: bool = n in held.values()
+		var on: bool = n in held.values() or (n == "duck" and _touch_duck)
 		draw_circle(pos, r, Color(col, 0.48) if on else Color(0.04, 0.07, 0.12, 0.58))
 		draw_arc(pos, r, 0, TAU, 32, Color(col, 0.92), 3, true)
 		draw_string(f, Vector2(pos.x - r, pos.y + 6), lbl, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Ui.TEXT)

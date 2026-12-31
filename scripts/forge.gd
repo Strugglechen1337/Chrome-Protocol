@@ -10,6 +10,7 @@ var _title: Label
 var _kind: Label
 var _note: Label
 var _stats: Control
+var _nades: Array[Button] = []
 var _grids := {}  # "paint" / "glow" / "mod" -> Buttons
 
 
@@ -41,6 +42,25 @@ func open(m: Node) -> void:
 	_grid("glow", "LEUCHTFARBE", Profile.GLOWS, 8, 30)
 	_grid("sight", "VISIER", Profile.SIGHTS, 3, 36)
 	_grid("mod", "MODUL", Profile.MODS, 3, 36)
+	box.add_child(Ui.label("GRANATE", 14, Ui.MUTED))
+	var row2 := HBoxContainer.new()
+	for i in Data.NADES.size():
+		var b := Button.new()
+		b.text = str(Data.NADES[i].name)
+		b.custom_minimum_size.y = 34
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(func() -> void:
+			Profile.nade = i
+			main._store()
+			_note.text = str(Data.NADES[i].text)
+			Sfx.ui("ui_click")
+			_paint_nades())
+		b.focus_entered.connect(func() -> void: Sfx.ui("ui_tick", -14.0))
+		row2.add_child(b)
+		_nades.append(b)
+	box.add_child(row2)
+	_paint_nades()
 	_note = Ui.label("", 15, Ui.AMBER)
 	_note.custom_minimum_size.y = 22
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -59,6 +79,12 @@ func open(m: Node) -> void:
 	main.show_gun()
 	_show()
 	ok.grab_focus.call_deferred()
+
+
+func _paint_nades() -> void:
+	for i in _nades.size():
+		_nades[i].modulate = Color.WHITE if i == Profile.nade else Color(0.62, 0.66, 0.74)
+		_nades[i].text = ("● " if i == Profile.nade else "") + str(Data.NADES[i].name)
 
 
 func flip(by: int) -> void:

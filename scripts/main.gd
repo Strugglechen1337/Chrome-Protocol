@@ -157,6 +157,7 @@ func _load() -> void:
 	Net.me.guns = Profile.loadout
 	Net.me.stickers = Profile.stickers
 	Net.me.effect = Profile.effect
+	Net.me.nade = Profile.nade
 
 
 ## Fortschritt, Waffen und Sticker sichern und Mitspielern zeigen
@@ -165,6 +166,7 @@ func _store() -> void:
 	Net.me.guns = Profile.loadout
 	Net.me.stickers = Profile.stickers
 	Net.me.effect = Profile.effect
+	Net.me.nade = Profile.nade
 	Net.changed_me()
 
 
@@ -770,7 +772,7 @@ func _match_options(box: Container) -> void:
 		if not lim_row.is_empty():
 			lim_row[0].visible = Net.settings.mode in ["dm", "oneshot", "team"]
 			lim_row[1].visible = Net.settings.mode != "survival"
-			lim_row[2].visible = Net.settings.mode == "team"
+			lim_row[2].visible = Data.teams(Net.settings.mode)
 			lim_row[3].text = Data.MODE_TEXT[Net.settings.mode]
 	_option(box, "Spielmodus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
 		Net.settings.mode = modes[i]
@@ -1436,10 +1438,11 @@ func _ended(res: Dictionary) -> void:
 		var extra := ""
 		match mode:
 			"gungame": extra = "Stufe %d/%d  ·  " % [mini(int(r.gg_tier) + 1, Data.WEAPONS.size()), Data.WEAPONS.size()]
+			"zones": extra = "%d Zonen  ·  " % int(r.get("hill_score", 0))
 			"hill": extra = "Zone %d s  ·  " % int(r.get("hill_score", 0))
 			"infection": extra = "infiziert  ·  " if r.infected else "überlebt  ·  "
 		var col := Ui.TEXT
-		if mode in ["team", "survival"]:
+		if mode in ["team", "zones", "survival"]:
 			col = Ui.CYAN if int(r.team) == 0 else Ui.MAGENTA
 		box.add_child(Ui.label("%d.  %s  —  %s%d Kills / %d Tode" % [i + 1, r.name, extra, r.kills, r.deaths], 17, Ui.AMBER if int(r.fid) == mine else col))
 	if not me_row.is_empty():
@@ -1469,7 +1472,7 @@ func _won(res: Dictionary, r: Dictionary) -> bool:
 	if int(res.get("winner_fid", -1)) < 0:
 		return false
 	match str(res.mode):
-		"team": return int(r.team) == int(res.winner_team)
+		"team", "zones": return int(r.team) == int(res.winner_team)
 		"infection": return bool(r.infected) == bool(res.winner_infected)
 	return int(r.fid) == int(res.winner_fid)
 

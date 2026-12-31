@@ -254,6 +254,11 @@ func fire(strength: float) -> void:
 		m.set_instance_shader_parameter("seed", randf())
 
 
+## Waffe wieder hochnehmen, 1 = von ganz unten
+func redraw(from := 1.0) -> void:
+	_draw = maxf(_draw, from)
+
+
 func land(speed: float) -> void:
 	_dip.y -= clampf(speed * 0.09, 0.0, 1.1)
 

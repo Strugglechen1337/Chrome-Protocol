@@ -46,11 +46,15 @@ func _start() -> void:
 		await _bots_everywhere()
 		_finish()
 		return
-	if kind in ["all", "regeln"]:
+	if kind in ["all", "regeln", "neu"]:
 		var rules: Node = load("res://tests/regeln.gd").new()
 		rules.main = main
 		rules.check = _assert
 		add_child(rules)
+		if kind == "neu":
+			await rules.run_new()
+			_finish()
+			return
 		await rules.run()
 		if kind == "regeln":
 			_finish()
@@ -88,6 +92,12 @@ func _bots_everywhere() -> void:
 			kills += f.kills
 			deaths += f.deaths
 		print("     %s: %d Kills, %d Tode, längster Stillstand %d s" % [Data.ARENAS[a].name, kills, deaths, int(worst)])
+		var shots := 0
+		var hits := 0
+		for f: Fighter in g.fighters:
+			shots += f.shots
+			hits += f.hit_shots
+		print("     Trefferquote %d %%" % roundi(100.0 * hits / maxi(1, shots)))
 		_assert(kills >= 4, "%s: Bots finden und treffen sich" % Data.ARENAS[a].name)
 		_assert(worst < 6.0, "%s: kein Bot hängt fest" % Data.ARENAS[a].name)
 		_assert(deaths - kills <= 4, "%s: Bots stürzen selten ab" % Data.ARENAS[a].name)

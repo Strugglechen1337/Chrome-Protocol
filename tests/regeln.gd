@@ -24,6 +24,14 @@ func _has_quit(root: Node) -> bool:
 	return root.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text.to_upper() == "SPIEL BEENDEN" and b.is_visible_in_tree())
 
 
+## Nur die Regeln für Bewegung, Granaten, Kerne und Zonen, für schnelle Durchläufe
+func run_new() -> void:
+	await _zones_rule()
+	await _moves()
+	await _nade_rule()
+	await _core_rule()
+
+
 func run() -> void:
 	main._home()
 	check.call(_has_quit(main), "Hauptmenü hat einen Knopf zum Beenden")
@@ -122,6 +130,10 @@ func run() -> void:
 	await _survival_rule()
 	await _infection_rule()
 	await _hill_rule()
+	await _zones_rule()
+	await _moves()
+	await _nade_rule()
+	await _core_rule()
 	await _team_rule()
 	await _tie_rule()
 	await _side_rule()
@@ -422,6 +434,171 @@ func _hill_rule() -> void:
 	g._step_hill(1.0)
 	check.call(g._over, "60 Sekunden in der Zone beenden das Match")
 	await frames(3)
+
+
+func _zones_rule() -> void:
+	Net.settings.merge({"mode": "zones", "arena": 0, "bots": 3, "diff": 1, "minutes": 5, "kill_limit": 25}, true)
+	Net.start_match()
+	await frames(3)
+	var g: Node3D = main.game
+	var f: Array[Fighter] = g.fighters
+	for player in f:
+		player.is_bot = false
+		player.global_position = Vector3(0, 40, 0)
+	check.call(f.filter(func(p: Fighter) -> bool: return p.team == 0).size() == 2 and f.size() == 4, "Domination teilt vier Runner in zwei gleich große Teams")
+	check.call(g.zones.size() == 3 and g.zones.all(func(z: Dictionary) -> bool: return z.owner == -1), "Domination hat drei freie Zonen")
+	var one: Fighter = f.filter(func(p: Fighter) -> bool: return p.team == 0)[0]
+	var two: Fighter = f.filter(func(p: Fighter) -> bool: return p.team == 1)[0]
+	one.global_position = g.zones[0].pos
+	for i in 8:
+		g._step_zones(0.5)
+	check.call(g.zones[0].owner == 0 and g.score[0] > 0.0 and g.score[1] == 0.0, "Wer in der Zone steht, nimmt sie ein und sammelt Punkte")
+	two.global_position = g.zones[0].pos
+	var before: float = g.score[0]
+	for i in 8:
+		g._step_zones(0.5)
+	check.call(g.zones[0].owner == 0 and g.score[0] > before, "Eine umkämpfte Zone wechselt nicht")
+	one.global_position = Vector3(0, 40, 0)
+	for i in 16:
+		g._step_zones(0.5)
+	check.call(g.zones[0].owner == 1, "Das andere Team kann die Zone drehen")
+	g.score[1] = 199.8
+	g._step_zones(0.5)
+	check.call(g._over, "200 Punkte beenden Domination")
+	await frames(3)
+
+
+## Rutschen, Ducken, Klettern und Nahkampf
+func _moves() -> void:
+	for a in Data.ARENAS.size():
+		Net.settings.merge({"mode": "zones", "arena": a, "bots": 1, "diff": 1, "minutes": 5, "kill_limit": 25}, true)
+		Net.start_match()
+		await frames(3)
+		var z: Array = main.game.zones
+		var gaps := [z[0].pos.distance_to(z[1].pos), z[1].pos.distance_to(z[2].pos), z[0].pos.distance_to(z[2].pos)]
+		check.call(gaps.min() > 7.0, "Arena %d: Zonen liegen auseinander (%.0f m)" % [a, gaps.min()])
+	var f := await _begin(0)
+	var g: Node3D = main.game
+	f[1].global_position = Vector3(18, 0.05, 18)
+	f[2].global_position = Vector3(18, 0.05, -18)
+	f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+	await frames(6)
+	var tall_ := f[0].tall()
+	for i in 20:
+		f[0].step_movement(1.0 / 60.0, Vector2(0, -1), false, false, g.arena, false)
+	var walk := Vector2(f[0].velocity.x, f[0].velocity.z).length()
+	f[0].step_movement(1.0 / 60.0, Vector2(0, -1), false, false, g.arena, true)
+	f[0].step_movement(1.0 / 60.0, Vector2(0, -1), false, false, g.arena, true)
+	var slide := Vector2(f[0].velocity.x, f[0].velocity.z).length()
+	check.call(f[0].slide_t > 0.0 and slide > walk + 1.5, "Rutschen ist schneller als Laufen (%.1f statt %.1f)" % [slide, walk])
+	for i in 14:
+		f[0].step_movement(1.0 / 60.0, Vector2(0, -1), false, false, g.arena, true)
+	check.call(f[0].tall() < tall_ - 0.4, "Beim Rutschen wird die Trefferfläche kleiner (%.2f)" % f[0].tall())
+	for i in 80:
+		f[0].step_movement(1.0 / 60.0, Vector2.ZERO, false, false, g.arena, false)
+	check.call(absf(f[0].tall() - tall_) < 0.05 and not f[0].low, "Danach steht der Runner wieder auf")
+
+	# Auf einen Container kommt man mit Sprung und Hochziehen, ohne Doppelsprung
+	var crate := Vector3.INF
+	var space: PhysicsDirectSpaceState3D = g.get_world_3d().direct_space_state
+	for x in range(-24, 25):
+		for zz in range(-24, 25):
+			var hit: Dictionary = g.arena._down(space, Vector3(x, 6, zz), 5.0)
+			if not hit.is_empty() and hit.position.y > 2.0 and hit.position.y < 2.75 and crate == Vector3.INF:
+				var foot: Dictionary = g.arena._down(space, Vector3(x, 6, zz + 3), 7.0)
+				if not foot.is_empty() and absf(foot.position.y) < 0.1:
+					crate = Vector3(x, 0.05, zz + 3)
+	check.call(crate.is_finite(), "Arena 0 hat etwas zum Hochklettern")
+	if crate.is_finite():
+		f[0].spawn_at(crate, 0.0)
+		await frames(4)
+		var top := 0.0
+		for i in 90:
+			f[0].step_movement(1.0 / 60.0, Vector2(0, -1), i == 2, false, g.arena, false)
+			top = maxf(top, f[0].global_position.y)
+		check.call(top > 2.0, "Hochziehen bringt den Runner hinauf (%.1f m)" % top)
+
+	# Nahkampf: von vorn schmerzhaft, von hinten tödlich, hinter einer Wand wirkungslos
+	f[0].spawn_at(Vector3(-22, 0.05, 10), 0.0)
+	f[1].spawn_at(Vector3(-22, 0.05, 8), PI)
+	f[1].remote_input.yaw = PI
+	await frames(2)
+	g._melee(f[0])
+	await frames(12)
+	check.call(is_equal_approx(f[1].hp + f[1].shield, Fighter.MAX_HP + Fighter.MAX_SHIELD - g.MELEE_DAMAGE), "Hieb von vorn macht festen Schaden (%.0f übrig)" % (f[1].hp + f[1].shield))
+	var kills := f[0].kills
+	f[0].spawn_at(Vector3(-22, 0.05, 10), 0.0)
+	f[1].spawn_at(Vector3(-22, 0.05, 8), 0.0)
+	f[1].remote_input.yaw = 0.0
+	f[0].melee_cd = 0.0
+	await frames(2)
+	g._melee(f[0])
+	await frames(12)
+	check.call(not f[1].alive and f[0].kills == kills + 1, "Hieb von hinten ist tödlich")
+	f[2].spawn_at(Vector3(-22, 0.05, 2), 0.0)
+	f[0].spawn_at(Vector3(-22, 0.05, 10), 0.0)
+	f[0].melee_cd = 0.0
+	await frames(2)
+	g._melee(f[0])
+	await frames(12)
+	check.call(f[2].hp + f[2].shield >= 150.0, "Auf acht Meter trifft kein Hieb")
+
+
+func _nade_rule() -> void:
+	var g: Node3D = main.game
+	for kind in 3:
+		var f := await _begin(0)
+		f[0].spawn_at(Vector3(-22, 0.05, 20), 0.0)
+		f[1].spawn_at(Vector3(-22, 0.05, 9), 0.0)
+		f[2].spawn_at(Vector3(18, 0.05, -18), 0.0)
+		f[0].nade_kind = kind
+		await frames(26)
+		await frames(2)
+		check.call(f[0].nades == Fighter.NADES, "Zwei Granaten zum Start")
+		g._throw(f[0], f[1].global_position)
+		check.call(f[0].nades == 1 and g._nades.size() == 1, "%s fliegt" % Data.NADES[kind].name)
+		g._throw(f[0], f[1].global_position)
+		check.call(f[0].nades == 1, "Zwei Würfe brauchen eine Pause dazwischen")
+		await frames(110)
+		var lost := 150.0 - f[1].hp - f[1].shield
+		check.call(g._nades.is_empty() and lost > 20.0, "%s wirkt am Ziel (%.0f Schaden)" % [Data.NADES[kind].name, lost])
+		check.call(f[2].hp + f[2].shield >= 150.0, "%s: Wer weit weg steht, bleibt heil" % Data.NADES[kind].name)
+		if kind == 1:
+			check.call(f[1].emp_t > 0.0 and f[1].shield < 1.0 and f[1].hp > 60.0, "EMP nimmt den Schild und stört das System")
+			f[1].dash_cd = 0.0
+			f[1].step_movement(1.0 / 60.0, Vector2(0, -1), false, true, g.arena)
+			check.call(f[1].dash_t <= 0.0, "Gestörte Systeme können nicht dashen")
+		if kind == 2:
+			check.call(g._pools.size() == 1, "Brandladung lässt den Boden brennen")
+			await frames(330)
+			check.call(g._pools.is_empty(), "Das Feuer geht wieder aus")
+
+
+func _core_rule() -> void:
+	var f := await _begin(0)
+	var g: Node3D = main.game
+	while not g.arena.nav_ready:
+		await frames(1)
+	f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+	f[1].spawn_at(Vector3(18, 0.05, 18), 0.0)
+	g._drop_core()
+	check.call(not g.core.is_empty() and Vector2(g.core.pos.x, g.core.pos.z).length() < 20.0, "Ein Kern erscheint in der Arena")
+	for kind in [1, 2, 3, 4]:
+		g._send_core(kind, Vector3(-22, 0.05, 14))
+		f[0].spawn_at(Vector3(-22, 0.05, 14), 0.0)
+		await frames(3)
+		check.call(g.core.is_empty(), "%s wird aufgenommen" % Data.CORES[kind].name)
+		if kind == 4:
+			check.call(f[0].shield > Fighter.MAX_SHIELD * 2.5, "Panzerung verdreifacht den Schild")
+		else:
+			check.call(f[0].power == kind, "%s wirkt" % Data.CORES[kind].name)
+		if kind == 1:
+			f[1].spawn_at(Vector3(18, 0.05, 18), 0.0)
+			g._damage_fighter(f[1], f[0], 50.0, "Test")
+			check.call(is_equal_approx(150.0 - f[1].hp - f[1].shield, 80.0), "Überladung verstärkt den Schaden")
+		if kind < 4:
+			await frames(60 * int(Fighter.CORE_TIME[kind]) + 10)
+			check.call(f[0].power == 0, "%s läuft wieder ab" % Data.CORES[kind].name)
 
 
 func _infection_rule() -> void:

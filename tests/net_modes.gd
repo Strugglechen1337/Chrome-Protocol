@@ -17,7 +17,7 @@ func _ready() -> void:
 
 func _physics_process(dt: float) -> void:
 	t += dt
-	if t > 35.0:
+	if t > 45.0:
 		check.call(false, "Modustest: Zeitüberschreitung")
 		finish.call()
 		set_physics_process(false)
@@ -26,6 +26,10 @@ func _physics_process(dt: float) -> void:
 		_host()
 	else:
 		_client()
+
+var _mark := 0.0
+var _saw := false
+
 
 func _host() -> void:
 	if step == 0 and Net.players.size() == 2:
@@ -55,7 +59,18 @@ func _host() -> void:
 	elif step == 5 and main.game.active and main.game.mode == "survival" and t > 19.0:
 		main.game.survival_wave = 4
 		step = 6
-	elif step == 6 and t > 24.0:
+	elif step == 6 and t > 22.0:
+		Net.settings.mode = "zones"
+		Net.start_match()
+		step = 7
+	elif step == 7 and main.game.active and main.game.mode == "zones" and t > 25.0:
+		var g: Node3D = main.game
+		g.zones[0].heat = 1.0
+		g._own_zone(0, 1)
+		g.score = [3.0, 50.0]
+		g._send_core(2, Vector3(20, 0.05, 20))
+		step = 8
+	elif step == 8 and t > 34.0:
 		finish.call()
 		set_physics_process(false)
 
@@ -69,5 +84,18 @@ func _client() -> void:
 		step = 2
 	elif step == 2 and g.active and g.mode == "survival" and g.survival_wave == 4:
 		check.call(true, "Survival-Welle synchronisiert")
+		step = 3
+	elif step == 3 and g.active and g.mode == "zones" and g.zones.size() == 3 and g.zones[0].owner == 1 and g.score[1] >= 50.0:
+		check.call(int(g.core.get("kind", 0)) == 2, "Zone, Punkte und Kern kommen beim Mitspieler an")
+		check.call(g.me().nades == Fighter.NADES, "Mitspieler hat Granaten")
+		g._rpc_client_press.rpc_id(1, 8)
+		step = 4
+		_mark = t
+	elif step == 4 and (g.me().nades == 1 or t > _mark + 3.0):
+		check.call(g.me().nades == 1, "Wurf des Mitspielers zählt beim Gastgeber")
+		_saw = _saw or not g._nades.is_empty()
+		if not _saw and t < _mark + 3.0:
+			return
+		check.call(_saw, "Mitspieler sieht die fliegende Granate")
 		finish.call()
 		set_physics_process(false)

@@ -141,6 +141,7 @@ var _burst := 0.0
 var _pause := 0.2
 var _nerve := randf()  # Eigenart: 0 vorsichtig bis 1 draufgängerisch
 var _duck_for := 0.0
+var _stall := 0.0  # wie lange der Bot schon nicht vorankommt
 var _throw_t := randf_range(2.0, 6.0)
 static var core_at := Vector3.INF  # Kern in der Arena, für die Bots
 
@@ -972,11 +973,15 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 	var goal := hill_goal
 	# Unterwegs: in Zonenmodi zur Zone, angeschlagen zum Medipack, sonst zum Kern, zur Waffe oder zur letzten Sichtung
 	if _bot_repath <= 0.0 or (_leg >= _path.size() and not _path.is_empty()):
-		var to := _next_goal(arena, space, goal, weak)
+		var to := arena.random_goal(space) if _stall > 1.0 else _next_goal(arena, space, goal, weak)
 		_hunt = Vector3.ZERO
 		_path = arena.route(global_position, to, space)
 		_leg = 1 if _path.size() > 1 else 0
-		_bot_repath = 2.5 + _path.size() * 0.8
+		_bot_repath = 2.5 + _path.size() * 0.8 if _path.size() > 1 else 0.4
+		if _path.is_empty():
+			_stall += 1.1  # Kein Weg dorthin: beim nächsten Mal woanders hin
+		elif _stall > 1.0:
+			_stall = 0.0
 	var way := Vector3.ZERO  # Richtung des Weges in der Welt
 	var to_g := Vector3.ZERO
 	if _leg < _path.size():
@@ -1038,7 +1043,7 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 		if ready_ and err < float([0.2, 0.13, 0.09][_bot_diff]) + 0.35 / maxf(1.0, best_d) and best_d <= minf(float(weapon().range), 50.0):
 			cmd.fire = _burst > 0.0 if bool(weapon().auto) else randf() < dt * [5.0, 9.0, 16.0][_bot_diff]
 		# Nahkampf, wenn es eng wird
-		if best_d < 2.5 and melee_cd <= 0.0 and randf() < dt * [1.2, 3.0, 6.0][_bot_diff]:
+		if best_d < 3.4 and melee_cd <= 0.0 and randf() < dt * [1.2, 3.0, 6.0][_bot_diff]:
 			cmd.melee = true
 		if randf() < dt * (0.32 + 0.2 * _bot_diff):
 			cmd.jump = true
@@ -1057,6 +1062,15 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 				cmd.jump = true
 			if _duck_for <= 0.0 and to_g.length() > 2.5 and absf(to_g.y) < 0.4 and randf() < dt * 0.22:
 				_duck_for = 0.6  # Rutscht auch einmal um die Ecke
+	# Kommt der Bot nicht voran, springt er und sucht sich einen anderen Weg
+	if target == null and Vector2(velocity.x, velocity.z).length() < 0.8:
+		_stall += dt
+		if _stall > 1.0:
+			cmd.jump = true
+			_duck_for = 0.0
+			_bot_repath = minf(_bot_repath, 0.0)
+	else:
+		_stall = maxf(0.0, _stall - dt)
 	_duck_for -= dt
 	cmd.duck = _duck_for > 0.0
 
@@ -1077,6 +1091,7 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 		if not _ground(space, dir * 1.5):
 			cmd.jump = false
 			cmd.dash = false
+			cmd.duck = false
 			var back := _hold - global_position
 			var ahead := (Basis(Vector3.UP, -yaw) * Vector3(back.x, 0, back.z)).normalized()
 			cmd.move = Vector2(ahead.x, ahead.z)
@@ -1084,6 +1099,8 @@ func think_bot(dt: float, arena: Arena, fighters: Array, mode: String, space: Ph
 		elif not _ground(space, dir * 5.0):
 			cmd.dash = false
 			cmd.jump = false
+			cmd.duck = false
+			_duck_for = 0.0
 		elif _ground(space, dir * 3.0):
 			_hold = global_position
 

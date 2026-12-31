@@ -171,7 +171,7 @@ func _touch_buttons() -> Dictionary:
 		"weapon_next": [Vector2(s.x - 220, s.y - 310), 36.0, "WAFFE", Ui.CYAN],
 		"duck": [Vector2(s.x - 322, s.y - 52), 36.0, "RUTSCH", Ui.TEXT],
 		"melee": [Vector2(s.x - 318, s.y - 236), 36.0, "HIEB", Ui.GREEN],
-		"nade": [Vector2(s.x - 110, s.y - 352), 38.0, "WURF", Ui.AMBER],
+		"nade": [Vector2(s.x - 404, s.y - 98), 36.0, "WURF", Ui.AMBER],
 	}
 
 

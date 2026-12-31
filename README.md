@@ -4,7 +4,7 @@
 
 <p align="center">
 <b>Cyberpunk-Arena-Shooter für Windows, Linux und Android, auch für den AYN Thor.</b><br>
-Bis zu acht Runner, sieben Arenen, sieben Spielmodi, neun Waffen. Allein gegen Bots oder zusammen im WLAN und übers Internet.
+Bis zu acht Runner, sieben Arenen, acht Spielmodi, neun Waffen. Allein gegen Bots oder zusammen im WLAN und übers Internet.
 </p>
 
 <p align="center">
@@ -26,11 +26,15 @@ Bis zu acht Runner, sieben Arenen, sieben Spielmodi, neun Waffen. Allein gegen B
 ## Was dich erwartet
 
 - **Wuchtige Waffen:** Harter, sauberer Rückstoß, Trefferkreuz, Schadenszahlen, Funken und Hülsen. Mit Controller spürst du jeden Schuss.
+- **Granaten & Nahkampf:** Splitter, EMP oder Brandladung, dazu ein Klingenhieb auf Knopfdruck. Von hinten ist er tödlich.
+- **Schnelle Bewegung:** Rutschen, ducken, an Kanten hochziehen, Doppelsprung und Cyber-Dash.
+- **Kerne:** Überladung, Turbo, Phantom und Panzerung erscheinen mitten in der Arena. Wer zuerst da ist, hat für kurze Zeit die Oberhand.
 - **Sniper mit Cyber-Zielfernrohr:** 6- und 12-facher Zoom, ein Kopftreffer schaltet sofort aus.
 - **Butterweiche Steuerung (bis 120 FPS):** 3D-Physik-Interpolation, Dual-Zone-Stick-Kurve, 3-stufige **diskrete Controller-Zielhilfe**, optionales **Gyro-Feinzielen** (AYN Thor) und **Cyber-Radar**.
 - **XP, Waffenschmiede & Schießstand:** Jedes Match bringt XP für Lacke, Leuchtfarben und Module — alles lässt sich direkt aus der Schmiede am **Schießstand** testen.
 - **Eigene Sticker:** 16 Motive, die du frei auf deinen Roboter klebst. Deine Mitspieler sehen sie auch.
-- **Sieben Spielmodi:** Vom klassischen Deathmatch über Teams und Kontrollzone bis zu gemeinsamen Gegnerwellen, siehe [unten](#spielmodi).
+- **Kluge Bots:** Sie sehen und reagieren wie Menschen, werfen Granaten, ziehen sich angeschlagen zurück und kämpfen um Zonen und Kerne.
+- **Acht Spielmodi:** Vom klassischen Deathmatch über Teams und Kontrollzone bis zu gemeinsamen Gegnerwellen, siehe [unten](#spielmodi).
 - **Kill-Kamera & Zeitlupe:** Nach dem Aus siehst du über die Schulter des Gegners, wie es passiert ist. Der entscheidende Abschuss läuft in Zeitlupe.
 - **Lebendige Arenen:** Stromausfall, wenig Schwerkraft und Nachschub mischen das Match auf. Lässt sich abschalten.
 - **Statistik, Aufgaben & Prestige:** Tages- und Wochenaufgaben, Waffenmeisterschaft, Kill-Effekte und zwei besondere Skins.
@@ -44,10 +48,19 @@ Bis zu acht Runner, sieben Arenen, sieben Spielmodi, neun Waffen. Allein gegen B
 | **Deathmatch** | Jeder gegen jeden bis zum Kill-Limit |
 | **One Shot** | Jeder Treffer ist tödlich |
 | **Team Deathmatch** | Cyan gegen Magenta: Freunde zusammen gegen die KI oder gemischte Teams |
+| **Domination** | Zwei Teams, drei Zonen: Jede gehaltene Zone bringt Punkte, 200 gewinnen |
 | **King of the Hill** | Die leuchtende Zone 60 Sekunden allein halten, sie wandert alle 30 Sekunden |
 | **Cyber Infection** | Ein ausgeloster Infizierter jagt mit der Klinge, wer fällt, wechselt die Seite |
 | **Survival** | Alle zusammen gegen immer stärkere Wellen, jede fünfte bringt einen Boss |
 | **Gun Game** | Jeder Abschuss bringt die nächste Waffe, die Klinge entscheidet |
+
+## Granaten und Kerne
+
+| | |
+|:---:|:---:|
+| ![Brandladung](docs/brandladung.jpg)<br>**Granaten**<br>Splitter reißt Gruppen auseinander, EMP löscht Schilde, Brandladung sperrt Wege | ![Waffenrad](docs/waffenrad.jpg)<br>**Waffenrad**<br>Alle Waffen auf einen Griff, mit Munition |
+
+Welche Granate du mitnimmst, stellst du in der Waffenschmiede ein. Zwei hast du nach jedem Start dabei, jedes Power-Up bringt eine dazu.
 
 ## Arenen
 
@@ -97,10 +110,15 @@ Jede Waffe bekommt ihren eigenen Look. Bei fünf Waffen wählst du außerdem zwi
 | Feuern | `RT` (`R2`) | Linke Maustaste |
 | Zielen / Zoom (ADS) | `LT` (`L2`) | Rechte Maustaste |
 | Springen | `A` oder `LB` (`L1`) | Leertaste |
-| Cyber-Dash | `B` oder `L3` | `Umschalt` (`Shift`) |
+| Hochziehen | an einer Kante weiter nach vorn drücken | `W` gedrückt halten |
+| Rutschen / Ducken | `L3` oder Steuerkreuz links | `C` oder `Strg` |
+| Cyber-Dash | `B` | `Umschalt` (`Shift`) |
+| Nahkampf | `R3` | `V`, `F` oder mittlere Maustaste |
+| Granate werfen | `Y` oder Steuerkreuz rechts | `G` |
 | Nachladen | `X` | `R` |
-| Waffe wechseln *(Deathmatch)* | `RB` (`R1`) oder `Y` | `1`–`9`, `Q` oder Mausrad |
-| Vergrößerung im Zielfernrohr | `RB` (`R1`) oder `Y` | `Q` oder Mausrad |
+| Waffe wechseln | `RB` (`R1`) tippen, Steuerkreuz hoch zurück | `1`–`9`, `Q` oder Mausrad |
+| Waffenrad | `RB` (`R1`) halten, rechter Stick wählt | – |
+| Vergrößerung im Zielfernrohr | `RB` (`R1`) | `Q` oder Mausrad |
 | Scoreboard | `Select` (`Back`) | `Tab` |
 | Chat / Schnellnachrichten | Steuerkreuz runter | `T` |
 | Pause / Vollbild | `Start` | `Esc` / `F11` |

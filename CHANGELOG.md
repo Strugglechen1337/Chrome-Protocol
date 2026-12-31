@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 — Volle Bewegung, Granaten, Domination
+
+- **Rutschen, ducken, hochziehen:** Aus dem Lauf wird eine schnelle Rutsche, unter der viele Schüsse durchgehen. An Containern und Kanten zieht sich dein Runner selbst hoch.
+- **Nahkampf:** Ein Klingenhieb auf Knopfdruck, mit jeder Waffe in der Hand. Von hinten schaltet er sofort aus.
+- **Drei Granaten:** Splittergranate, EMP (löscht Schilde, stört Radar und Dash) und Brandladung mit brennendem Boden. Wählbar in der Waffenschmiede.
+- **Kerne:** Alle halbe Minute erscheint in der Arena Überladung, Turbo, Phantom oder Panzerung. Mit abgeschalteten Ereignissen bleiben sie weg.
+- **Neuer Modus Domination:** Zwei Teams kämpfen um drei Zonen, 200 Punkte gewinnen.
+- **Klügere Bots:** Sie sehen nur, was vor ihnen liegt, brauchen eine Reaktionszeit, halten vor, fliehen zum Medipack, werfen Granaten und holen sich Kerne und Waffen.
+- **Lebendige Stadt:** Fliegender Verkehr, haushohe Hologramme, Suchscheinwerfer und Dampf in den Straßen.
+- **Waffenrad:** `RB` halten und mit dem rechten Stick wählen. Der Kill-Feed zeigt die Waffen als Umriss.
+- **Gegner besser zu erkennen:** Aus der Nähe siehst du jetzt den Roboter statt einer roten Fläche.
+- **Controller neu belegt:** `Y` wirft die Granate, `L3` rutscht, `R3` schlägt zu. Dash bleibt auf `B`, Waffenwechsel auf `RB`.
+- **Hinweis:** Alle in der Lobby brauchen Version 0.7.0.
+
 ## 0.6.1 — Spitzname im Hauptmenü
 
 - Den Spitznamen gibt man jetzt direkt oben rechts im Hauptmenü ein.

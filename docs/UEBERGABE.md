@@ -1,6 +1,6 @@
 # Übergabe
 
-Stand: 28.12.2026, Version 0.5.0 („Overdrive“).
+Stand: 31.12.2026, Version 0.7.0 („Volle Bewegung“).
 
 ## Was wo liegt
 
@@ -10,6 +10,7 @@ Stand: 28.12.2026, Version 0.5.0 („Overdrive“).
 | `scripts/fighter.gd` | Figur, Bewegung, Bots. `friend()` entscheidet allein, wer zusammengehört |
 | `scripts/net.gd` | Lobby, Teams (`_sides`), Abstimmung, Zuschauer, Wechsel des Gastgebers (`_host_lost`) |
 | `scripts/kill_cam.gd` | Aufzeichnung und Wiederholung, läuft auf jedem Gerät für sich |
+| `scripts/city.gd` | Verkehr, Hologramme, Scheinwerfer, Dampf. Alles bewegt sich im Shader |
 | `scripts/watch_cam.gd` | Zuschauerkamera |
 | `scripts/hud.gd` / `scripts/main.gd` | Anzeige im Match / Menüs und Endseite |
 | `scripts/profile.gd` | XP, Prestige, Aufgaben, Statistik |
@@ -18,6 +19,8 @@ Stand: 28.12.2026, Version 0.5.0 („Overdrive“).
 ## Regeln beim Weiterbauen
 
 - **Neuer Modus:** `MODES`, `MODE_TEXT` und `free_arms()` in `data.gd` ergänzen, Seiten in `friend()` und `_sides()`, Sieg in `_finish_match()`.
+- **Neue Granate / neuer Kern:** `NADES` oder `CORES` in `data.gd`, Wirkung in `game.gd` (`_nade_boom`, `_take_core`), Kern-Symbol als `assets/pickups/ID.svg`.
+- **Neue Waffe:** Danach `--test=bilder:symbole` starten, das zeichnet die Umrisse für Kill-Feed und Waffenrad.
 - **Neuer Skin:** `SKINS` in `data.gd`, `LOOKS` in `runner.gd` **und** `assets/textures/runner_skin_N.jpg`. Fehlt eins davon, fällt die Figur aus.
 - **Netzwerk:** Ändert sich ein `@rpc`, muss `MAGIC` in `net.gd` hochgezählt werden, sonst verbinden sich unverträgliche Versionen.
 - **App-Schlüssel für Android** nie ersetzen, sonst lässt sich das Spiel nicht mehr aktualisieren. Er liegt außerhalb des Repos.
@@ -27,9 +30,10 @@ Stand: 28.12.2026, Version 0.5.0 („Overdrive“).
 ## Prüfen
 
 ```bash
-godot --headless --fixed-fps 60 --path . -- --test=regeln      # dazu unit, dm, gungame, arenen-0 bis arenen-6
+godot --headless --fixed-fps 60 --path . -- --test=regeln      # dazu neu (nur Bewegung, Granaten, Kerne, Zonen), zonen, unit, dm, gungame, arenen-0 bis arenen-6
 tests/zuzweit.sh; tests/net_modes.sh; tests/net_host.sh
-godot --path . -- --test=bilder:modi                           # Bilder zum Ansehen, dazu fabrik, runde, arenen, tempo
+godot --path . -- --test=bilder:modi                           # Bilder zum Ansehen, dazu neu, stadt, tasten, fabrik, runde, arenen, tempo
+godot --rendering-method mobile --path . -- --test=bilder:leistung   # GPU-Zeit je Arena mit acht Kämpfern
 ```
 
 ## Offen

@@ -46,6 +46,10 @@ func _start() -> void:
 		await _bots_everywhere()
 		_finish()
 		return
+	if kind == "zonen":
+		await _bots_in_zones()
+		_finish()
+		return
 	if kind in ["all", "regeln", "neu"]:
 		var rules: Node = load("res://tests/regeln.gd").new()
 		rules.main = main
@@ -84,6 +88,8 @@ func _bots_everywhere() -> void:
 				if f.alive and last.has(f.fid) and f.global_position.distance_to(last[f.fid]) < 0.35 and not f._sees:
 					stuck[f.fid] = float(stuck.get(f.fid, 0.0)) + 1.0
 					worst = maxf(worst, stuck[f.fid])
+					if stuck[f.fid] >= 4.0:
+						print("     steht: %s bei %s, Weg %d/%d %s" % [f.pname, f.global_position, f._leg, f._path.size(), f._path[f._leg] if f._leg < f._path.size() else "-"])
 				else:
 					stuck[f.fid] = 0.0
 				last[f.fid] = f.global_position
@@ -103,6 +109,37 @@ func _bots_everywhere() -> void:
 		_assert(deaths - kills <= 4, "%s: Bots stürzen selten ab" % Data.ARENAS[a].name)
 		g.leave_match()
 		await get_tree().process_frame
+
+
+## Bots spielen Domination: Sie müssen Zonen einnehmen, und sie sollen Granaten, Hiebe, Rutschen und Kerne auch benutzen
+func _bots_in_zones() -> void:
+	Net.settings.merge({"mode": "zones", "arena": 2, "bots": 7, "diff": 1, "minutes": 5}, true)
+	Net.start_match()
+	var g: Node3D = main.game
+	g.local_fighter.is_bot = true
+	g.local_fighter.is_local = false
+	g._core_wait = 5.0
+	var seen := {"Granate": 0, "Hieb": 0, "Rutschen": 0, "Kern": 0, "Zonenwechsel": 0}
+	var before := {}
+	var owners := [-1, -1, -1]
+	for tick in 60 * 60:
+		await get_tree().physics_frame
+		if not g.active:
+			break
+		for f: Fighter in g.fighters:
+			var now := [f.nade_cd > 0.6, f.melee_t > 0.0, f.slide_t > 0.0, f.power > 0 or f.shield > Fighter.MAX_SHIELD + 1.0]
+			var old: Array = before.get(f.fid, [false, false, false, false])
+			for i in 4:
+				if now[i] and not old[i]:
+					seen[["Granate", "Hieb", "Rutschen", "Kern"][i]] += 1
+			before[f.fid] = now
+		for i in 3:
+			if g.zones[i].owner != owners[i]:
+				owners[i] = g.zones[i].owner
+				seen.Zonenwechsel += 1
+	print("     Domination nach einer Minute: %d zu %d, %s" % [g.score[0], g.score[1], seen])
+	_assert(g.score[0] + g.score[1] > 25.0 and seen.Zonenwechsel >= 3, "Bots nehmen Zonen ein")
+	_assert(seen.Granate >= 2 and seen.Rutschen >= 3, "Bots werfen Granaten und rutschen")
 
 
 func _run_unit() -> void:

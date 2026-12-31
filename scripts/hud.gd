@@ -32,6 +32,7 @@ var scope: Scope
 var _icons := {}  # Waffe -> Umriss für Kill-Feed und Waffenrad
 var _swap_t := 0.0  # Waffenleiste nach einem Wechsel kurz zeigen
 var _held := -1
+var _hint_t := 0.0  # Tastenhinweise am Anfang eines Matches
 
 
 func _ready() -> void:
@@ -82,6 +83,7 @@ func reset() -> void:
 	_feed.clear()
 	_radar_pings.clear()
 	_banner_t = 0.0
+	_hint_t = 14.0
 	_medal_t = 0.0
 	_numbers.clear()
 	_hurts.clear()
@@ -170,6 +172,7 @@ func _process(dt: float) -> void:
 		me = null
 	scope.step(dt, me)
 	_swap_t = maxf(0.0, _swap_t - dt)
+	_hint_t = maxf(0.0, _hint_t - dt)
 	if me:
 		if me.weapon_idx != _held:
 			if _held >= 0:
@@ -357,9 +360,10 @@ func _draw_panels(f: Font, me: Fighter, inset: Vector2, w: float, h: float) -> v
 	draw_rect(Rect2(bx + 76, by + 60, 174.0 * dash_frac, 10), Ui.AMBER)
 
 	_draw_gear(f, me, bx, by)
+	_draw_hint(f, me, w * 0.5, h - 40.0)
 
 	# Bottom-right Weapon & Ammo (shifted up slightly if touch controls are active)
-	var wy := h - (104.0 if (controls == null or controls.device != "touch") else 375.0)
+	var wy := h - (104.0 if (controls == null or controls.device != "touch") else 440.0)
 	var wx := w - 294.0 - inset.y
 	var wep := me.weapon()
 	draw_style_box(Ui.box_style(Color(0.04, 0.06, 0.11, 0.85), wep.color, 0, 8, 2), Rect2(wx, wy, 272, 82))
@@ -380,10 +384,34 @@ func _draw_panels(f: Font, me: Fighter, inset: Vector2, w: float, h: float) -> v
 		draw_string(f, Vector2(wx + 84, wy + 70), hint, HORIZONTAL_ALIGNMENT_RIGHT, 176, 12, Ui.MUTED)
 	if _icons.has(wep.id):
 		var pic: Texture2D = _icons[wep.id]
-		var ph := 34.0
+		var ph := 28.0
 		var pw := minf(112.0, ph * pic.get_width() / pic.get_height())
 		ph = pw * pic.get_height() / pic.get_width()
-		draw_texture_rect(pic, Rect2(wx + 260 - pw, wy + 30 - ph * 0.5, pw, ph), false, Color(wep.color.lerp(Color.WHITE, 0.4), 0.9))
+		draw_texture_rect(pic, Rect2(wx + 260 - pw, wy + 20 - ph * 0.5, pw, ph), false, Color(wep.color.lerp(Color.WHITE, 0.4), 0.9))
+
+
+## Merkzettel für die neuen Griffe, nur in den ersten Matches
+func _draw_hint(f: Font, me: Fighter, cx: float, y: float) -> void:
+	if _hint_t <= 0.0 or not me.alive or controls == null or controls.device == "touch" or int(Profile.stats.matches) >= 4:
+		return
+	var pad: bool = controls.device == "pad"
+	var parts := [["L3" if pad else "C", "Rutschen"], ["R3" if pad else "V", "Nahkampf"]]
+	if Data.has_nades(game.mode):
+		parts.append(["Y" if pad else "G", "Granate"])
+	parts.append(["B" if pad else "Umschalt", "Dash"])
+	if pad and Data.free_arms(game.mode):
+		parts.append(["RB halten", "Waffenrad"])
+	var a := clampf(_hint_t, 0.0, 1.0)
+	var wide := 0.0
+	for p: Array in parts:
+		wide += f.get_string_size(p[0], 0, -1, 15).x + f.get_string_size(p[1], 0, -1, 15).x + 44.0
+	var x := cx - wide * 0.5
+	for p: Array in parts:
+		var kw := f.get_string_size(p[0], 0, -1, 15).x + 14.0
+		draw_style_box(Ui.box_style(Color(0.04, 0.06, 0.11, 0.85 * a), Color(Ui.CYAN, a), 0, 5, 1), Rect2(x, y - 18, kw, 25))
+		draw_string(f, Vector2(x + 7, y), p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(Ui.CYAN, a))
+		_ink(f, Vector2(x + kw + 7, y), p[1], 15, Color(Ui.TEXT, a))
+		x += kw + f.get_string_size(p[1], 0, -1, 15).x + 30.0
 
 
 ## Granaten und laufender Kern, über den Balken

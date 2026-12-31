@@ -146,7 +146,7 @@ static func _slogan(arena: Arena, col: Color, near: float) -> void:
 		t.shaded = false
 		t.position.y = l[2]
 		root.add_child(t)
-	var at := Vector3(-(near - 15.0), 26.0, (near - 15.0) * 0.45)
+	var at := Vector3(-(near - 15.0), clampf(26.0 + (near - 50.0) * 1.7, 26.0, 40.0), (near - 15.0) * 0.45)
 	root.position = at
 	root.rotation.y = atan2(-at.x, -at.z)
 	arena.add_child(root)

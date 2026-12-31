@@ -38,7 +38,7 @@ func open(m: Node) -> void:
 	box.add_child(row)
 	main.flip_skin = flip
 
-	_grid("paint", "LACK", Profile.PAINTS, 7, 34)
+	_grid("paint", "LACK", Profile.PAINTS, 8, 34)
 	_grid("glow", "LEUCHTFARBE", Profile.GLOWS, 8, 30)
 	_grid("sight", "VISIER", Profile.SIGHTS, 3, 36)
 	_grid("mod", "MODUL", Profile.MODS, 3, 36)

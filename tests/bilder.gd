@@ -717,6 +717,7 @@ func neu() -> void:
 	g.kill_event.emit(p[1].pname, p[2].pname, "Nahkampf")
 	g.kill_event.emit(p[2].pname, me.pname, "Splittergranate")
 	# Waffenrad
+	await get_tree().create_timer(4.0).timeout
 	for i in 6:
 		me.unlock_weapon(i)
 	main.game.controls.wheel = true
@@ -771,3 +772,46 @@ func stadt() -> void:
 			await frames(40)
 			await snap("stadt_%d_%d" % [a, i])
 			i += 1
+
+
+## Leistung: GPU-Zeit und Zeichenaufrufe je Arena mit acht Kämpfern (für den Handy-Renderer mit --rendering-method mobile starten)
+func leistung() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	for a in Data.ARENAS.size():
+		Net.settings.merge({"mode": "dm", "arena": a, "bots": 7, "diff": 1, "minutes": 5, "kill_limit": 50}, true)
+		Net.start_match()
+		await get_tree().create_timer(2.0).timeout
+		var gpu: Array[float] = []
+		var cpu: Array[float] = []
+		var calls := 0
+		var until := Time.get_ticks_msec() + 5000
+		var tick := Time.get_ticks_usec()
+		while Time.get_ticks_msec() < until:
+			await get_tree().process_frame
+			gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+			var now := Time.get_ticks_usec()
+			cpu.append((now - tick) / 1000.0)
+			tick = now
+			calls = maxi(calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+		gpu.sort()
+		cpu.sort()
+		print("LEISTUNG %s: GPU %.1f ms (95 %%: %.1f), Bild %.1f ms (95 %%: %.1f), %d Aufrufe, %d MB" % [Data.ARENAS[a].name, gpu[gpu.size() / 2], gpu[int(gpu.size() * 0.95)], cpu[cpu.size() / 2], cpu[int(cpu.size() * 0.95)], calls, int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)])
+
+
+## Anzeige mit Touch-Knöpfen und mit Controller, dazu die Solo-Seite für Domination
+func tasten() -> void:
+	await begin(1)
+	for dev: String in ["touch", "pad"]:
+		for i in 6:
+			main.game.controls.device = dev
+			main.hud._hint_t = 5.0
+			await frames(2)
+		await snap("tasten_" + dev)
+	main.game.leave_match()
+	Net.settings.mode = "zones"
+	main._solo()
+	await frames(20)
+	await snap("tasten_solo")

@@ -334,10 +334,15 @@ func _profile() -> void:
 	var old_mastery := Profile.mastery.duplicate(true)
 	var old_challenges := Profile.challenges.duplicate(true)
 	Profile.challenges = {}
-	var challenge_rewards := Profile.progress_challenges(10)
-	check.call(Profile.total(challenge_rewards) == 500 and Profile.total(Profile.progress_challenges(10)) == 0, "Tagesaufgabe belohnt nur einmal")
-	for i in 3:
-		challenge_rewards = Profile.progress_challenges(0)
+	Profile.refresh_challenges()
+	Profile.challenges.tasks = [["kills", 0, false], ["best", 0, false], ["wins", 0, false]]
+	var challenge_rewards := Profile.progress_challenges({"kills": 9, "best": 4})
+	check.call(challenge_rewards.is_empty(), "Unfertige Tagesaufgaben belohnen nicht")
+	challenge_rewards = Profile.progress_challenges({"kills": 9, "best": 4})
+	check.call(Profile.total(challenge_rewards) == 400 and int(Profile.challenges.tasks[1][1]) == 4, "Tagesaufgabe summiert Abschüsse, die beste Serie zählt einzeln")
+	check.call(Profile.total(Profile.progress_challenges({"kills": 50})) == 0, "Tagesaufgabe belohnt nur einmal")
+	for i in 2:
+		challenge_rewards = Profile.progress_challenges({})
 	check.call(Profile.total(challenge_rewards) == 1500, "Wochenaufgabe belohnt nach fünf Matches")
 	var old_stats := Profile.stats.duplicate(true)
 	var old_xp := Profile.xp
@@ -360,7 +365,7 @@ func _profile() -> void:
 	check.call(Profile.level_of(0) == 1 and Profile.level_of(Profile.need(2)) == 2 and Profile.level_of(Profile.need(12) - 1) == 11, "XP ergeben die richtige Stufe")
 	check.call(Profile.total(Profile.reward(7, 2, true, true)) == 1250 and Profile.reward(0, 0, false, false).is_empty(), "XP-Abrechnung stimmt")
 	var last: int = [Profile.PAINTS, Profile.GLOWS, Profile.MODS, Profile.STICKERS].map(func(l: Array) -> int: return l.map(func(e: Dictionary) -> int: return int(e.level)).max()).max()
-	check.call(Profile.unlocked(0, last).size() == Profile.PAINTS.size() - 1 + Profile.GLOWS.size() + Profile.MODS.size() + Profile.STICKERS.size(), "Alles lässt sich freispielen (bis Stufe %d)" % last)
+	check.call(Profile.unlocked(0, last).size() == Profile.PAINTS.filter(func(p: Dictionary) -> bool: return not p.has("stars") and not p.has("mastery")).size() + Profile.GLOWS.size() + Profile.MODS.size() + Profile.STICKERS.size(), "Alles lässt sich freispielen (bis Stufe %d)" % last)
 	var bad := Profile.clean_loadout({"rifle": {"paint": 999, "glow": "x", "mod": -4, "sight": 77}, "blade": {"mod": 3}, "quatsch": {}, "smg": 5})
 	check.call(bad.size() == 2 and bad.rifle.paint == Profile.PAINTS.size() - 1 and bad.rifle.glow == 0 and bad.rifle.mod == 0 and bad.rifle.sight == Profile.SIGHTS.size() - 1 and bad.blade.mod == 0, "Fremde Waffenangaben werden bereinigt")
 	var many := []

@@ -20,7 +20,8 @@ const SLIDE_SPEED := 12.2
 const SLIDE_TIME := 0.72
 const SLIDE_CD := 0.55
 const MELEE_CD := 0.8
-const NADES := 2  # Granaten je Leben
+const NADES := 2  # Granaten je Leben, mit Sprengsatz eine mehr
+const AIR_JUMP := 7.8  # zweiter Sprung mit dem Implantat
 ## Kerne: Ihre Wirkung hält einige Sekunden. Panzerung wirkt sofort und steht deshalb auf 0.
 const CORE_TIME := [0.0, 10.0, 12.0, 12.0, 0.0]
 
@@ -58,9 +59,11 @@ var weapon_kills := {}
 var kills := 0
 var deaths := 0
 var streak := 0
+var best_streak := 0
+var extra := {}  # Abschüsse, die keiner Waffe gehören: granate, nahkampf, drohne, orbit, boss, zones
 var heads := 0
 var hill_score := 0.0
-var gg_tier := 0  # 0..8 in Gun Game
+var gg_tier := 0  # Stufe in Gun Game
 
 var yaw := 0.0
 var pitch := 0.0
@@ -90,7 +93,7 @@ var net_yaw := 0.0
 var net_pitch := 0.0
 
 # Latest received client input (host-side)
-var remote_input := {"move": Vector2.ZERO, "yaw": 0.0, "pitch": 0.0, "fire": false, "ads": false, "jump": false, "dash": false, "dash_t": 0.0, "reload": false, "duck": false, "melee": false, "nade": false, "weapon": 0}
+var remote_input := {"move": Vector2.ZERO, "yaw": 0.0, "pitch": 0.0, "fire": false, "ads": false, "jump": false, "dash": false, "dash_t": 0.0, "reload": false, "duck": false, "melee": false, "nade": false, "air_t": 0.0, "weapon": 0}
 
 # Bot AI state
 var _path := PackedVector3Array()
@@ -106,6 +109,12 @@ var power := 0  # aktiver Kern: 1 Überladung, 2 Turbo, 3 Phantom
 var power_t := 0.0
 var nades := 0
 var nade_kind := 0
+var implant := 0  # Nummer in Data.IMPLANTS
+var tough := 1.0  # Bosse der Straßenliga halten ein Mehrfaches aus
+var top_hp := 0.0  # höchster Stand seit dem Einstieg, für den Balken des Bosses
+var air_jumps := 0
+var air_jumped := false  # Der Mitspieler meldet den Sprung dem Gastgeber
+var _jump_was := false
 var nade_cd := 0.0
 var melee_cd := 0.0
 var melee_t := 0.0  # Zeit bis der Hieb trifft
@@ -185,6 +194,8 @@ func setup(info: Dictionary, local: bool, mode: String, diff := 1) -> void:
 	collision_layer = 2
 	collision_mask = 1
 	nade_kind = clampi(int(info.get("nade", 0)), 0, Data.NADES.size() - 1)
+	implant = clampi(int(info.get("implant", 0)), 0, Data.IMPLANTS.size() - 1)
+	tough = clampf(float(info.get("tough", 1.0)), 1.0, 10.0)
 
 	loadout = Profile.clean_loadout(info.get("guns", {}))
 	stickers = Profile.clean_stickers(info.get("stickers", []))
@@ -193,6 +204,8 @@ func setup(info: Dictionary, local: bool, mode: String, diff := 1) -> void:
 	var start: Array[int] = []
 	for i in Data.WEAPONS.size():
 		var w := Profile.tuned(Data.WEAPONS[i], loadout.get(Data.WEAPONS[i].id, {}))
+		if has("reflex"):
+			w.reload = float(w.reload) * 0.75
 		arsenal.append(w)
 		ammo.append(int(w.mag))
 		if w.dm_start:
@@ -209,7 +222,7 @@ func setup(info: Dictionary, local: bool, mode: String, diff := 1) -> void:
 		weapon_idx = clampi(int(info.get("start_weapon", 3)), 0, Data.WEAPONS.size() - 1)
 	else:
 		unlocked_weapons = start
-		weapon_idx = 3 if not is_bot else randi() % 5
+		weapon_idx = 3 if not is_bot else randi() % (Data.index("mg") + 1)
 
 	_build_collider()
 	_build_head_and_camera()
@@ -327,6 +340,14 @@ func _rebuild_weapon_meshes() -> void:
 		body_mesh.hold(w, loadout.get(w.id, {}))
 
 
+func has(id: String) -> bool:
+	return Data.IMPLANTS[implant].id == id
+
+
+func nade_max() -> int:
+	return NADES + int(has("spreng"))
+
+
 func weapon() -> Dictionary:
 	return arsenal[weapon_idx]
 
@@ -348,7 +369,10 @@ func spawn_at(pos: Vector3, look_yaw: float) -> void:
 	net_pitch = 0.0
 	_rise = 0.0
 	_debt = 0.0
-	hp = MAX_HP
+	hp = MAX_HP * tough
+	top_hp = 0.0
+	air_jumps = 0
+	air_jumped = false
 	shield = MAX_SHIELD
 	shield_delay = 0.0
 	alive = true
@@ -371,7 +395,7 @@ func spawn_at(pos: Vector3, look_yaw: float) -> void:
 	emp_t = 0.0
 	power = 0
 	power_t = 0.0
-	nades = NADES if Data.has_nades(rule) and not infected else 0
+	nades = nade_max() if Data.has_nades(rule) and not infected else 0
 	nade_cd = 0.4
 	for i in arsenal.size():
 		ammo[i] = int(arsenal[i].mag)
@@ -403,7 +427,7 @@ func set_weapon(idx: int) -> void:
 	reload_t = 0.0
 	ads_t = 0.0
 	zoom = 0
-	fire_cd = maxf(fire_cd, 0.16)
+	fire_cd = maxf(fire_cd, 0.07 if has("reflex") else 0.16)
 	_rebuild_weapon_meshes()
 
 
@@ -582,7 +606,7 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 		if power_t <= 0.0 and Net.is_host():
 			power = 0
 	fire_cd = maxf(0.0, fire_cd - dt)
-	ads_t = move_toward(ads_t, 1.0 if ads and reload_t <= 0.0 else 0.0, dt / (0.2 if weapon().id == "sniper" else 0.14))
+	ads_t = move_toward(ads_t, 1.0 if ads and reload_t <= 0.0 else 0.0, dt / ((0.2 if weapon().id == "sniper" else 0.14) * (0.7 if has("reflex") else 1.0)))
 	dash_cd = maxf(0.0, dash_cd - dt * (2.2 if power == 2 else 1.0))
 	hurt_flash = maxf(0.0, hurt_flash - dt * 2.5)
 	if reload_t > 0.0:
@@ -591,9 +615,9 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 			ammo[weapon_idx] = int(weapon().mag)
 	# Shield regeneration
 	if shield_delay > 0.0:
-		shield_delay -= dt
+		shield_delay -= dt * (1.7 if has("panzer") else 1.0)
 	elif shield < MAX_SHIELD:
-		shield = minf(MAX_SHIELD, shield + 14.0 * dt)
+		shield = minf(MAX_SHIELD, shield + (22.0 if has("panzer") else 14.0) * dt)
 
 	var basis_y := Basis(Vector3.UP, yaw)
 	var move_scaled := Vector2(move_in.x * 0.85, move_in.y * (0.78 if move_in.y > 0.0 else 1.0))
@@ -616,6 +640,7 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 
 	if is_on_floor():
 		coyote_t = 0.12
+		air_jumps = 1 if has("sprung") else 0
 	else:
 		coyote_t = maxf(0.0, coyote_t - dt)
 		# Sprungfelder schleudern weiter wie gewohnt, sonst flöge man bei wenig Schwerkraft aus der Arena
@@ -655,7 +680,7 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 		velocity.z = _slide_dir.z * rush
 	else:
 		var base_spd := lerpf(WALK_SPEED, SPRINT_SPEED, smoothstep(0.0, 1.0, sprint_t))
-		var spd := base_spd * (0.68 if ads else 1.0) * (1.14 if weapon().id == "blade" else 1.0) * (1.3 if power == 2 else 1.0) * (0.55 if low and is_on_floor() else 1.0)
+		var spd := base_spd * (0.68 if ads else 1.0) * (1.14 if weapon().id == "blade" else float(weapon().get("pace", 1.0))) * (1.3 if power == 2 else 1.0) * (0.55 if low and is_on_floor() else 1.0)
 		var stopping := wish.length_squared() < 0.02
 		var rate := (12.5 if stopping else 10.5) if is_on_floor() else 4.2
 		var k := 1.0 - exp(-rate * dt)
@@ -677,6 +702,10 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 			_slide_cd = SLIDE_CD
 		if is_local:
 			Sfx.play("jump", -7.0)
+	elif jump_pressed and not _jump_was and (is_local or is_bot):
+		# Nur ein neuer Druck zählt. Für Mitspieler meldet ihn das eigene Gerät, hier käme er nur ungenau an.
+		air_jump()
+	_jump_was = jump_pressed
 
 	# Check jump pads
 	if arena:
@@ -697,6 +726,21 @@ func step_movement(dt: float, move_in: Vector2, jump_pressed: bool, dash_pressed
 		velocity = Vector3.ZERO
 	_apply_rotations()
 	return dashed
+
+
+## Zweiter Sprung aus der Luft
+func air_jump() -> bool:
+	if air_jumps <= 0 or is_on_floor() or coyote_t > 0.0 or not alive:
+		return false
+	air_jumps -= 1
+	air_jumped = true
+	jump_buf = 0.0
+	velocity.y = maxf(velocity.y, AIR_JUMP)
+	if is_local:
+		Sfx.play("jump", -5.0, 0.15)
+		Sfx.play("dash", -14.0)
+		Controls.rumble(35, 0.3, 0.2)
+	return true
 
 
 func has_scope() -> bool:
@@ -1155,7 +1199,7 @@ func _aware_step(dt: float, fighters: Array, space: PhysicsDirectSpaceState3D) -
 func _choose_weapon(dt: float, mode: String, d: float) -> void:
 	if not Data.free_arms(mode) or infected or _target == null or reload_t > 0.0 or randf() > dt * 1.6:
 		return
-	var want: Array = ["shotgun", "smg", "plasma"] if d < 9.0 else (["rifle", "plasma", "smg", "rocket"] if d < 24.0 else ["railgun", "sniper", "rifle"])
+	var want: Array = ["shotgun", "smg", "revolver"] if d < 9.0 else (["rifle", "plasma", "mg", "revolver", "smg", "rocket"] if d < 24.0 else ["railgun", "sniper", "rifle", "mg"])
 	if d > 7.0 and Data.index("rocket") in unlocked_weapons and randf() < 0.5:
 		want = ["rocket"]
 	if str(weapon().id) in want and randf() < 0.8:

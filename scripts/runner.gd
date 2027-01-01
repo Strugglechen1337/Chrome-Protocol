@@ -10,7 +10,7 @@ const GRIP := Vector3(0, -0.1, 0)  # Griffmitte aller Waffenmodelle, die Klinge 
 const BLADE_GRIP := Vector3(0, 0, 0.1)
 const BODY_LAYER := 2  # Sticker kleben nur auf Figuren, nicht auf dem Boden daneben
 ## Je Skin: Texturvorlage und Kopf
-const LOOKS := [["federal", 1], ["federal", 3], ["military", 2], ["evil", 1], ["military", 3], ["evil", 2], ["federal", 2], ["evil", 3]]
+const LOOKS := [["federal", 1], ["federal", 3], ["military", 2], ["evil", 1], ["military", 3], ["evil", 2], ["federal", 2], ["evil", 3], ["military", 1]]
 
 static var _mats := {}
 var legs: LegTurn
@@ -148,7 +148,7 @@ func hold(w: Dictionary, look := {}) -> void:
 	if is_instance_valid(_gun):
 		_gun.queue_free()
 	_gun = Gun.create(w, look)
-	_grip = "kurz" if w.shape in ["pistol", "blade"] else "lang"
+	_grip = "kurz" if w.shape in ["pistol", "revolver", "blade"] else "lang"
 	_gun_home = HOLD[_grip] - (BLADE_GRIP if w.shape == "blade" else GRIP)
 	add_child(_gun)
 	_gun.visible = not _ghost

@@ -7,13 +7,14 @@ const FOV := 58.0
 const STAND := {
 	"pistol": [Vector3(0.095, -0.115, -0.40), Vector3(1.5, 2.5, 1.0)], "smg": [Vector3(0.115, -0.135, -0.31), Vector3(1.0, 3.0, 1.0)],
 	"shotgun": [Vector3(0.12, -0.15, -0.26), Vector3(1.0, 3.0, 0.0)], "rifle": [Vector3(0.12, -0.15, -0.26), Vector3(1.0, 3.0, 0.0)],
-	"plasma": [Vector3(0.12, -0.15, -0.28), Vector3(1.0, 3.0, 0.0)], "sniper": [Vector3(0.12, -0.145, -0.26), Vector3(0.5, 3.0, 0.0)],
+	"plasma": [Vector3(0.12, -0.15, -0.28), Vector3(1.0, 3.0, 0.0)], "revolver": [Vector3(0.1, -0.12, -0.42), Vector3(1.5, 2.5, 1.0)],
+	"mg": [Vector3(0.135, -0.175, -0.27), Vector3(1.0, 3.0, 0.0)], "sniper": [Vector3(0.12, -0.145, -0.26), Vector3(0.5, 3.0, 0.0)],
 	"railgun": [Vector3(0.125, -0.16, -0.27), Vector3(1.0, 3.0, 0.0)], "rocket": [Vector3(0.14, -0.175, -0.28), Vector3(1.0, 3.0, 0.0)],
 	"blade": [Vector3(0.17, -0.19, -0.42), Vector3.ZERO]}
 ## Rückstoß: Weg nach hinten (m), Hochschlag (Grad), Verreißen (Grad), wie schnell die Waffe zurückkommt (1/s)
 const RECOIL := {
 	"pistol": [0.078, 14.5, 3.0, 11.0], "smg": [0.045, 2.8, 2.2, 16.0], "shotgun": [0.185, 17.0, 5.2, 5.4], "rifle": [0.068, 4.1, 2.6, 13.0],
-	"plasma": [0.095, 6.8, 2.8, 9.0], "sniper": [0.200, 14.5, 4.4, 4.2], "railgun": [0.210, 14.0, 5.0, 4.0], "rocket": [0.195, 13.0, 5.4, 4.0], "blade": [-0.02, 0.0, 1.0, 9.0]}
+	"plasma": [0.095, 6.8, 2.8, 9.0], "revolver": [0.120, 27.0, 4.6, 6.6], "mg": [0.060, 3.2, 3.0, 14.0], "sniper": [0.200, 14.5, 4.4, 4.2], "railgun": [0.210, 14.0, 5.0, 4.0], "rocket": [0.195, 13.0, 5.4, 4.0], "blade": [-0.02, 0.0, 1.0, 9.0]}
 ## Schwerthieb: [Anteil der Schlagdauer, Versatz, Drehung] von rechts oben nach links unten und als Rückhand zurück
 const SLASH_TIME := 0.4
 const REST := Vector3(0.72, 0.42, 0.18)
@@ -26,13 +27,13 @@ const BACKHAND := [
 	[0.44, Vector3(-0.02, -0.02, -0.17), Vector3(0.1, -0.15, -0.95)], [0.6, Vector3(0.06, -0.11, -0.13), Vector3(-0.3, -0.5, -1.2)],
 	[1.0, Vector3.ZERO, REST]]
 ## Wie schwer die Waffe beim Gehen wirkt: schwere schwingen weiter aus und folgen träger
-const HEFT := {"pistol": 0.75, "smg": 0.85, "rifle": 1.0, "plasma": 1.0, "shotgun": 1.1, "sniper": 1.2, "railgun": 1.3, "rocket": 1.45, "blade": 0.95}
+const HEFT := {"pistol": 0.75, "smg": 0.85, "rifle": 1.0, "plasma": 1.0, "revolver": 0.85, "mg": 1.4, "shotgun": 1.1, "sniper": 1.2, "railgun": 1.3, "rocket": 1.45, "blade": 0.95}
 ## Festes Muster statt Zufall: So wandert die Waffe bei Dauerfeuer ruhig hin und her
 const DRIFT := [0.35, -0.55, 0.7, -0.2, -0.8, 0.5, 0.15, -0.6, 0.9, -0.4]
 ## Wo die linke Hand stützt und wo sie beim Nachladen zugreift
-const FORE := {"pistol": Vector3(0, -0.09, 0), "smg": Vector3(0, -0.1, -0.17), "shotgun": Vector3(0, -0.05, -0.4), "rifle": Vector3(0, -0.02, -0.41), "plasma": Vector3(0, -0.05, -0.31),
+const FORE := {"pistol": Vector3(0, -0.09, 0), "revolver": Vector3(0, -0.09, 0), "mg": Vector3(0, -0.08, -0.34), "smg": Vector3(0, -0.1, -0.17), "shotgun": Vector3(0, -0.05, -0.4), "rifle": Vector3(0, -0.02, -0.41), "plasma": Vector3(0, -0.05, -0.31),
 	"sniper": Vector3(0, -0.05, -0.37), "railgun": Vector3(0, -0.03, -0.35), "rocket": Vector3(0, -0.07, -0.43)}
-const MAG := {"pistol": Vector3(0, -0.15, 0.01), "smg": Vector3(0, -0.24, 0.05), "shotgun": Vector3(0, -0.06, -0.12), "rifle": Vector3(0, -0.2, -0.2), "plasma": Vector3(0, -0.15, -0.14),
+const MAG := {"pistol": Vector3(0, -0.15, 0.01), "revolver": Vector3(-0.05, -0.03, -0.1), "mg": Vector3(0, -0.15, -0.2), "smg": Vector3(0, -0.24, 0.05), "shotgun": Vector3(0, -0.06, -0.12), "rifle": Vector3(0, -0.2, -0.2), "plasma": Vector3(0, -0.15, -0.14),
 	"sniper": Vector3(0, -0.15, -0.18), "railgun": Vector3(0, -0.14, -0.15), "rocket": Vector3(0, -0.06, -0.28)}
 
 var gun: Gun
@@ -297,7 +298,7 @@ func step(dt: float, aim: float, speed: float, grounded: bool, turn: Vector2, lo
 	var e := _draw * _draw
 	var free := 1.0 - aim
 	var stand: Array = STAND[gun.shape]
-	var short: bool = gun.shape == "pistol"
+	var short: bool = gun.shape in ["pistol", "revolver"]
 	var t := Time.get_ticks_msec() * 0.001
 	# Atmen: langsame Acht statt starrem Halten
 	var breath := Vector3(sin(t * 0.8) * 0.0016, sin(t * 1.6) * 0.0022, 0) * free

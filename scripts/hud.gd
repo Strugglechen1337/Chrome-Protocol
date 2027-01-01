@@ -271,6 +271,8 @@ func _draw() -> void:
 		draw_string_outline(f, Vector2(cx - 160, 88), "%s  %d s" % [what, ceili(game.event_t)], HORIZONTAL_ALIGNMENT_CENTER, 320, 15, 5, Color(0.02, 0.03, 0.06, 0.9))
 		draw_string(f, Vector2(cx - 160, 88), "%s  %d s" % [what, ceili(game.event_t)], HORIZONTAL_ALIGNMENT_CENTER, 320, 15, Ui.AMBER)
 
+	_draw_boss(f, me, cx)
+
 	# Cyber-Radar oben links (beim Zielfernrohr ausgeblendet)
 	if radar_enabled and me.alive and not me.scoped():
 		_draw_radar(me, inset, leader)
@@ -380,7 +382,7 @@ func _draw_panels(f: Font, me: Fighter, inset: Vector2, w: float, h: float) -> v
 		var next_txt := "FINALE!" if me.gg_tier >= Data.WEAPONS.size() - 1 else ("Nächste: " + str(Data.WEAPONS[me.gg_tier + 1].name))
 		draw_string(f, Vector2(wx + 110, wy + 70), next_txt, HORIZONTAL_ALIGNMENT_RIGHT, 148, 13, Ui.CYAN)
 	else:
-		var hint := ("RB Vergrößerung" if me.scoped() else "RB Wechsel · halten: Rad") if (controls and controls.device == "pad") else ("Rad / Q Vergrößerung" if me.scoped() else "1-9 / Q Wechsel")
+		var hint := ("RB Vergrößerung" if me.scoped() else "RB Wechsel · halten: Rad") if (controls and controls.device == "pad") else ("Rad / Q Vergrößerung" if me.scoped() else "1-0 / Q Wechsel")
 		draw_string(f, Vector2(wx + 84, wy + 70), hint, HORIZONTAL_ALIGNMENT_RIGHT, 176, 12, Ui.MUTED)
 	if _icons.has(wep.id):
 		var pic: Texture2D = _icons[wep.id]
@@ -420,14 +422,17 @@ func _draw_gear(f: Font, me: Fighter, bx: float, by: float) -> void:
 	if Data.has_nades(game.mode) and not me.infected:
 		var info: Dictionary = Data.NADES[me.nade_kind]
 		var key := "Y" if controls and controls.device == "pad" else ("" if controls and controls.device == "touch" else "G")
-		for i in Fighter.NADES:
+		for i in me.nade_max():
 			var c := Vector2(bx + 12 + i * 22, y - 2)
 			draw_circle(c, 8.0, Color(0.02, 0.03, 0.06, 0.75), true, -1.0, true)
 			if i < me.nades:
 				draw_circle(c, 5.6, info.color, true, -1.0, true)
 			draw_arc(c, 8.0, 0, TAU, 18, Color(info.color, 0.9 if i < me.nades else 0.3), 1.6, true)
-		_ink(f, Vector2(bx + 52, y + 3), "%s%s" % [str(info.name), "" if key.is_empty() else "  [%s]" % key], 13, Ui.TEXT if me.nades > 0 else Ui.MUTED)
+		_ink(f, Vector2(bx + 8 + me.nade_max() * 22, y + 3), "%s%s" % [str(info.name), "" if key.is_empty() else "  [%s]" % key], 13, Ui.TEXT if me.nades > 0 else Ui.MUTED)
 		y -= 26.0
+	if game._with_streaks():
+		_draw_streak(f, me, bx + 5.0, y + 6.0)
+		y -= 28.0
 	if me.power > 0:
 		var info: Dictionary = Data.CORES[me.power]
 		var part := clampf(me.power_t / float(Fighter.CORE_TIME[me.power]), 0.0, 1.0)
@@ -444,7 +449,7 @@ func _ink(f: Font, at: Vector2, text: String, sz: int, col: Color, align := HORI
 	draw_string(f, at, text, align, wide, sz, col)
 
 
-## Waffenrad: neun Plätze im Kreis, der rechte Stick wählt
+## Waffenrad: ein Platz je Waffe im Kreis, der rechte Stick wählt
 func _draw_wheel(f: Font, me: Fighter, cx: float, cy: float) -> void:
 	if not controls or not controls.wheel:
 		return
@@ -470,7 +475,7 @@ func _draw_wheel(f: Font, me: Fighter, cx: float, cy: float) -> void:
 		var col: Color = (w.color as Color).lerp(Color.WHITE, 0.45) if have else Color(0.4, 0.44, 0.5, 0.45)
 		if _icons.has(w.id):
 			var pic: Texture2D = _icons[w.id]
-			var pw := 92.0
+			var pw := 84.0
 			var ph := pw * pic.get_height() / pic.get_width()
 			if ph > 46.0:
 				pw *= 46.0 / ph
@@ -525,6 +530,8 @@ func _draw_marks(f: Font, me: Fighter) -> void:
 	if not game.core.is_empty():
 		var info: Dictionary = Data.CORES[int(game.core.kind)]
 		_draw_goal(f, me, game.core.pos, str(info.name).to_upper(), info.color, 1.5)
+	if game.streaks and game.streaks.sees_all(me):
+		_draw_scan(me)
 	for n: Dictionary in game._nades:
 		var by: Fighter = game.by_fid.get(n.by, null)
 		if by and by != me and me.friend(by):
@@ -541,6 +548,59 @@ func _draw_marks(f: Font, me: Fighter) -> void:
 		draw_circle(at, 15.0 * puls, Color(0.05, 0.01, 0.01, 0.75), true, -1.0, true)
 		draw_arc(at, 15.0 * puls, 0, TAU, 24, col, 2.5, true)
 		_ink(f, at + Vector2(-15, 8), "!", 22, col, HORIZONTAL_ALIGNMENT_CENTER, 30)
+
+
+## Aufklärer: Gegner sind auch hinter Wänden markiert
+func _draw_scan(me: Fighter) -> void:
+	if not is_instance_valid(me.cam):
+		return
+	var col: Color = Data.STREAKS[0].color
+	for o: Fighter in game.fighters:
+		if o == me or not o.alive or o.friend(me) or o.power == 3:
+			continue
+		var mid := o.global_position + Vector3(0, o.tall() * 0.55, 0)
+		if me.cam.is_position_behind(mid):
+			continue
+		var at := me.cam.unproject_position(mid)
+		var r := clampf(absf(me.cam.unproject_position(o.global_position + Vector3(0, o.tall() + 0.15, 0)).y - at.y), 9.0, 130.0)
+		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var c := at + q * Vector2(r * 0.62, r)
+			for ply: Array in [[3.8, Color(0, 0, 0, 0.5)], [2.0, Color(col, 0.95)]]:
+				draw_line(c, c - Vector2(q.x * r * 0.26, 0), ply[1], ply[0], true)
+				draw_line(c, c - Vector2(0, q.y * r * 0.26), ply[1], ply[0], true)
+
+
+## Lebensbalken des Bosses oben in der Mitte
+func _draw_boss(f: Font, me: Fighter, cx: float) -> void:
+	for o: Fighter in game.fighters:
+		if not o.boss or o.friend(me) or o == me:
+			continue
+		o.top_hp = maxf(o.top_hp, o.hp)
+		var y := 96.0 if game.event_t <= 0.0 else 108.0
+		_ink(f, Vector2(cx - 200, y), o.pname.to_upper() if o.alive else "%s FORMIERT SICH NEU" % o.pname.to_upper(), 16, Ui.MAGENTA, HORIZONTAL_ALIGNMENT_CENTER, 400)
+		if o.alive:
+			draw_rect(Rect2(cx - 171, y + 7, 342, 11), Color(0.02, 0.03, 0.06, 0.85))
+			draw_rect(Rect2(cx - 170, y + 8, 340.0 * clampf(o.hp / maxf(1.0, o.top_hp), 0.0, 1.0), 9), Ui.MAGENTA)
+			if o.shield > 0.0:
+				draw_rect(Rect2(cx - 170, y + 8, 340.0 * clampf(o.shield / Fighter.MAX_SHIELD, 0.0, 1.0), 3), Color("9fe8ff"))
+		return
+
+
+## Abschüsse in Folge: acht Felder, an dreien hängt eine Belohnung
+func _draw_streak(f: Font, me: Fighter, x: float, y: float) -> void:
+	var now := (me.streak - 1) % Data.STREAK_ROUND + 1 if me.streak > 0 else 0
+	var next := {}
+	for s: Dictionary in Data.STREAKS:
+		if int(s.at) > now and next.is_empty():
+			next = s
+	for i in Data.STREAK_ROUND:
+		var prize := Streaks.due(i + 1)
+		var col: Color = Data.STREAKS[prize].color if prize >= 0 else Color("b8c8d8")
+		var high := 15.0 if prize >= 0 else 9.0
+		var box := Rect2(x + i * 13.0, y - high, 9.0, high)
+		draw_rect(box.grow(1.0), Color(0.02, 0.03, 0.06, 0.75))
+		draw_rect(box, Color(col, 0.95 if i < now else 0.22))
+	_ink(f, Vector2(x + Data.STREAK_ROUND * 13.0 + 6.0, y), "SERIE %d" % me.streak if next.is_empty() else "NOCH %d: %s" % [int(next.at) - now, str(next.name).to_upper()], 12, Ui.MUTED if next.is_empty() else (next.color as Color).lerp(Color.WHITE, 0.2))
 
 
 ## Raute mit Entfernung, am Bildrand wenn das Ziel nicht im Blick ist. part: Balken für eine umkämpfte Zone
@@ -618,6 +678,11 @@ func _draw_radar(me: Fighter, inset: Vector2, leader: Fighter) -> void:
 			var rel: Vector3 = inv * (other.global_position - me.global_position)
 			var v := (Vector2(rel.x, rel.z) / max_dist).limit_length(0.92)
 			draw_circle(c + v * (r - 6.0), 4.0, Ui.AMBER)
+	if game.streaks and game.streaks.sees_all(me):
+		for other: Fighter in game.fighters:
+			if other != me and other.alive and not me.friend(other) and other.power != 3:
+				var rel: Vector3 = inv * (other.global_position - me.global_position)
+				draw_circle(c + (Vector2(rel.x, rel.z) / max_dist).limit_length(0.92) * (r - 6.0), 4.2, Data.STREAKS[0].color)
 	# Feindliche Schuss-Pings (verblassen sanft)
 	for fid in _radar_pings:
 		var ping: Dictionary = _radar_pings[fid]

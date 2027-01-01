@@ -11,6 +11,7 @@ var _kind: Label
 var _note: Label
 var _stats: Control
 var _nades: Array[Button] = []
+var _implants: Array[Button] = []
 var _grids := {}  # "paint" / "glow" / "mod" -> Buttons
 
 
@@ -42,25 +43,9 @@ func open(m: Node) -> void:
 	_grid("glow", "LEUCHTFARBE", Profile.GLOWS, 8, 30)
 	_grid("sight", "VISIER", Profile.SIGHTS, 3, 36)
 	_grid("mod", "MODUL", Profile.MODS, 3, 36)
-	box.add_child(Ui.label("GRANATE", 14, Ui.MUTED))
-	var row2 := HBoxContainer.new()
-	for i in Data.NADES.size():
-		var b := Button.new()
-		b.text = str(Data.NADES[i].name)
-		b.custom_minimum_size.y = 34
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 13)
-		b.pressed.connect(func() -> void:
-			Profile.nade = i
-			main._store()
-			_note.text = str(Data.NADES[i].text)
-			Sfx.ui("ui_click")
-			_paint_nades())
-		b.focus_entered.connect(func() -> void: Sfx.ui("ui_tick", -14.0))
-		row2.add_child(b)
-		_nades.append(b)
-	box.add_child(row2)
-	_paint_nades()
+	_gear("GRANATE", Data.NADES, _nades, func(i: int) -> void: Profile.nade = i)
+	_gear("IMPLANTAT", Data.IMPLANTS, _implants, func(i: int) -> void: Profile.implant = i)
+	_paint_gear()
 	_note = Ui.label("", 15, Ui.AMBER)
 	_note.custom_minimum_size.y = 22
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -81,10 +66,40 @@ func open(m: Node) -> void:
 	ok.grab_focus.call_deferred()
 
 
-func _paint_nades() -> void:
-	for i in _nades.size():
-		_nades[i].modulate = Color.WHITE if i == Profile.nade else Color(0.62, 0.66, 0.74)
-		_nades[i].text = ("● " if i == Profile.nade else "") + str(Data.NADES[i].name)
+## Ausrüstung der Figur, gilt für alle Waffen
+func _gear(head: String, items: Array, list: Array[Button], take: Callable) -> void:
+	box.add_child(Ui.label(head, 14, Ui.MUTED))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	for i in items.size():
+		var b := Button.new()
+		b.text = str(items[i].name)
+		b.custom_minimum_size.y = 32
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 12 if items.size() > 3 else 13)
+		b.pressed.connect(func() -> void:
+			take.call(i)
+			main._store()
+			_note.text = str(items[i].text)
+			Sfx.ui("ui_click")
+			_paint_gear())
+		b.focus_entered.connect(func() -> void:
+			Sfx.ui("ui_tick", -14.0)
+			if _note:
+				_note.text = str(items[i].text))
+		row.add_child(b)
+		list.append(b)
+	box.add_child(row)
+
+
+func _paint_gear() -> void:
+	for set_: Array in [[_nades, Profile.nade], [_implants, Profile.implant]]:
+		for i in set_[0].size():
+			var b: Button = set_[0][i]
+			var on: bool = i == int(set_[1])
+			for st in ["normal", "hover", "focus", "pressed"]:
+				var edge := Ui.CYAN if st != "normal" else (Color.WHITE if on else Color(0.2, 0.3, 0.4))
+				b.add_theme_stylebox_override(st, Ui.box_style(Color(0.06, 0.22, 0.32) if on else Color(0.08, 0.12, 0.19), edge, 4, 6, 3 if on or st != "normal" else 1))
 
 
 func flip(by: int) -> void:
@@ -143,6 +158,12 @@ func _choose(key: String, i: int) -> void:
 		main.gun_view.dress(draft)
 		_stats.queue_redraw()
 		return
+	if key == "paint" and int(it.get("stars", 0)) > Profile.stars():
+		_note.text = "%s braucht %d Sterne aus der Straßenliga. Vorschau." % [it.name, it.stars]
+		Sfx.ui("ui_tick")
+		main.gun_view.dress(draft)
+		_stats.queue_redraw()
+		return
 	if int(it.get("level", 1)) > Profile.access_level():
 		# Gesperrtes darf man ansehen, es wird nur nicht übernommen
 		_note.text = "%s gibt es ab Stufe %d. Vorschau." % [it.name, it.level]
@@ -161,7 +182,7 @@ func _all() -> void:
 	var l := Profile.look(weapon().id)
 	for w in Data.WEAPONS:
 		var d := Profile.look(w.id).duplicate()
-		if int(Profile.PAINTS[int(l.paint)].get("mastery", 0)) <= int(Profile.mastery.get(w.id, 0)):
+		if Profile.owned(Profile.PAINTS[int(l.paint)], w.id):
 			d.paint = l.paint
 		d.glow = l.glow
 		Profile.loadout[w.id] = d
@@ -186,7 +207,7 @@ func _show() -> void:
 		for i in items.size():
 			var b: Button = _grids[key][i]
 			var it: Dictionary = items[i]
-			var locked := int(it.get("level", 1)) > lvl or (key == "sight" and not Profile.SIGHT_OF.has(w.id)) or (key == "paint" and int(it.get("mastery", 0)) > int(Profile.mastery.get(w.id, 0)))
+			var locked := int(it.get("level", 1)) > lvl or (key == "sight" and not Profile.SIGHT_OF.has(w.id)) or (key == "paint" and not Profile.owned(it, w.id))
 			var on := (Profile.sight(w.id, draft) if key == "sight" else int(draft[key])) == i
 			var tone := Color("25303f")
 			if key == "paint" and i > 0:
@@ -199,7 +220,7 @@ func _show() -> void:
 				tone = Color(0.06, 0.22, 0.32) if on else Color(0.08, 0.12, 0.19)
 				b.modulate = Color(1, 1, 1, 0.5) if locked else Color.WHITE
 			else:
-				b.text = ("%d K" % int(it.mastery) if it.has("mastery") else str(it.level)) if locked else ("Werk" if i == 0 else "")
+				b.text = ("%d K" % int(it.mastery) if it.has("mastery") else ("%d ★" % int(it.stars) if it.has("stars") else str(it.level))) if locked else ("Werk" if i == 0 else "")
 				if locked:
 					tone = tone.darkened(0.55)
 			var normal := Ui.box_style(tone, edge, 4, 6, 3 if on else 1)

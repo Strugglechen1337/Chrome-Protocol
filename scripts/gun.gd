@@ -5,7 +5,10 @@ extends Node3D
 
 const SHADER := preload("res://shaders/weapon.gdshader")
 ## Wie weit der Verschluss beim Schuss zurückfährt (Meter) und ob er sich dreht
-const SLIDE := {"pistol": 0.045, "smg": 0.03, "shotgun": 0.09, "rifle": 0.05, "plasma": 0.02, "sniper": 0.06, "railgun": 0.03, "rocket": 0.0}
+const SLIDE := {"pistol": 0.045, "smg": 0.03, "shotgun": 0.09, "rifle": 0.05, "plasma": 0.02, "revolver": 0.0, "mg": 0.06, "sniper": 0.06, "railgun": 0.03, "rocket": 0.0}
+
+const DRUM := Vector3(0, 0.0134, 0)  # Achse der Trommel im Modell des Revolvers
+const HAMMER := Vector3(0, 0.034, -0.033)
 
 static var _mats := {}
 
@@ -20,6 +23,8 @@ var _mag: Node3D
 var _kick := 0.0
 var _heat := 0.0
 var _load := 0.0
+var _drum := 0.0  # Drehung der Trommel, läuft _drum_to nach
+var _drum_to := 0.0
 var _meshes: Array[MeshInstance3D] = []
 
 
@@ -134,6 +139,7 @@ static func _flat(c: Color) -> Texture2D:
 
 func fire(strength := 1.0) -> void:
 	_kick = 1.0
+	_drum_to += TAU / 6.0
 	_heat = minf(1.0, _heat + 0.22 * strength)
 
 
@@ -149,6 +155,9 @@ func mag_offset() -> Vector3:
 	if shape == "rocket":
 		# Die Gefechtsköpfe stecken vorn in den Rohren: erst weg, dann rücken die neuen aus dem Rohr nach
 		return Vector3(0, 0, 0.085) * (smoothstep(0.0, 0.08, _load) - smoothstep(0.55, 0.85, _load))
+	if shape == "revolver":
+		# Die Trommel klappt nur zur Seite heraus
+		return Vector3(-0.058, -0.022, 0.0) * (smoothstep(0.08, 0.24, _load) - smoothstep(0.74, 0.88, _load))
 	var out := smoothstep(0.1, 0.32, _load) - smoothstep(0.52, 0.76, _load)
 	return Vector3(-0.05, -0.34, 0.05) * out
 
@@ -156,11 +165,21 @@ func mag_offset() -> Vector3:
 func _process(dt: float) -> void:
 	_kick = maxf(0.0, _kick - dt * (7.0 if shape != "shotgun" else 3.2))
 	_heat = maxf(0.0, _heat - dt * 0.55)
-	if _bolt:
+	if _bolt and shape == "revolver":
+		# Der Hahn schlägt vor und spannt sich wieder
+		var cock := Basis(Vector3.RIGHT, -0.4 * smoothstep(0.0, 0.5, _kick) * (1.0 - smoothstep(0.85, 1.0, _kick)))
+		_bolt.transform = Transform3D(cock, HAMMER - cock * HAMMER)
+	elif _bolt:
 		var back := sin(minf(1.0, _kick * 1.25) * PI * 0.5) if shape != "shotgun" else sin(clampf(1.25 - _kick * 1.6, 0.0, 1.0) * PI)
 		var pull := sin(smoothstep(0.8, 0.98, _load) * PI) if _load > 0.0 else 0.0
 		_bolt.position.z = float(SLIDE.get(shape, 0.0)) * maxf(back if _kick > 0.0 else 0.0, pull)
-	if _mag:
+	if _mag and shape == "revolver":
+		if _load > 0.25 and _load < 0.74:
+			_drum_to += dt * 9.0
+		_drum = lerpf(_drum, _drum_to, 1.0 - exp(-16.0 * dt))
+		var turn := Basis(Vector3.BACK, _drum)
+		_mag.transform = Transform3D(turn, DRUM - turn * DRUM + mag_offset())
+	elif _mag:
 		_mag.position = mag_offset()
 	if first_person:
 		for m in _meshes:

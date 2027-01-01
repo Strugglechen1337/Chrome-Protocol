@@ -20,7 +20,7 @@ const HILL_RADIUS := 4.0
 const HILL_GOAL := 60.0  # Sekunden allein in der Zone
 const HILL_MOVE := 30.0
 ## Hülsen: Länge in Metern, Farbe
-const SHELLS := {"pistol": 0.016, "smg": 0.016, "shotgun": 0.034, "rifle": 0.024, "sniper": 0.044}
+const SHELLS := {"pistol": 0.016, "smg": 0.016, "shotgun": 0.034, "rifle": 0.024, "mg": 0.026, "sniper": 0.044}
 
 var active := false
 var paused := false:
@@ -74,6 +74,9 @@ var core := {}  # Kern in der Arena: {kind, pos, node, t}
 var _core_wait := 0.0
 var zones: Array[Dictionary] = []  # Domination: {pos, owner (-1 frei), heat (-1 Cyan .. 1 Magenta), node}
 var score := [0.0, 0.0]
+var streaks: Streaks
+var wave_goal := 0  # Straßenliga: So viele Wellen sind zu überstehen, 0 = endlos
+var league := ""  # Auftrag der Straßenliga, leer in allen anderen Matches
 const ZONE_GOAL := 200.0
 const ZONE_RADIUS := 3.8
 const CORE_STAY := 40.0
@@ -104,6 +107,8 @@ func start(cfg: Dictionary) -> void:
 	_board_t = 0.0
 	_core_wait = randf_range(18.0, 26.0)
 	score = [0.0, 0.0]
+	wave_goal = int(cfg.get("waves", 0))
+	league = str(cfg.get("league", ""))
 
 	arena = Arena.new()
 	add_child(arena)
@@ -117,6 +122,11 @@ func start(cfg: Dictionary) -> void:
 		_build_zones()
 	fx = Fx.new()
 	add_child(fx)
+	streaks = Streaks.new()
+	streaks.game = self
+	add_child(streaks)
+	if Data.has_streaks(mode) and bool(cfg.get("events", true)):
+		streaks.warm_up()
 	if mode != "range":
 		killcam = KillCam.new()
 		killcam.game = self
@@ -153,6 +163,7 @@ func _spawn_fighter(entry: Dictionary, is_me: bool, spawn_i: int) -> Fighter:
 	f.setup(entry, is_me, mode, diff)
 	var sp: Dictionary = arena.spawns[spawn_i % arena.spawns.size()]
 	f.spawn_at(sp.pos, sp.yaw)
+	f.set_boss(bool(entry.get("boss", false)))
 	fighters.append(f)
 	by_fid[f.fid] = f
 	if is_me:
@@ -201,6 +212,8 @@ func stop() -> void:
 	Fighter.core_at = Vector3.INF
 	zones.clear()
 	fx = null
+	streaks = null
+	league = ""
 	_medals.died()
 	for c in get_children():
 		c.queue_free()
@@ -573,6 +586,10 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 			f.remote_input.nade = false
 			f.remote_input.jump = false
 			f.remote_input.reload = false
+			# Der zweite Sprung kann einen Hauch vor dem ersten ankommen, deshalb bleibt er kurz vorgemerkt
+			f.remote_input.air_t = maxf(0.0, f.remote_input.air_t - dt)
+			if f.remote_input.air_t > 0.0 and f.air_jump():
+				f.remote_input.air_t = 0.0
 			# Dash kurz vormerken: Trifft er minimal vor Ablauf der Abklingzeit ein, geht er nicht verloren.
 			f.remote_input.dash_t = maxf(0.0, f.remote_input.dash_t - dt)
 			if f.dash_cd <= dt or f.remote_input.dash_t <= 0.0:
@@ -626,6 +643,11 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 
 	_step_projectiles(dt, space, true)
 	_step_nades(dt, space, true)
+	if _over:
+		return
+	streaks.step(dt, true)
+	if _over:
+		return
 
 	# Broadcast snapshots at 30 Hz
 	if Net.online:
@@ -647,7 +669,7 @@ func _board() -> Array:
 	var rows := []
 	for f in fighters:
 		f.ping_ms = -1 if f.peer == 0 else (0 if f.peer == 1 else int(Net.pings.get(f.peer, -1)))
-		rows.append([f.fid, f.kills, f.deaths, f.gg_tier, f.ping_ms, f.hill_score])
+		rows.append([f.fid, f.kills, f.deaths, f.gg_tier, f.ping_ms, f.hill_score, f.streak])
 	return rows
 
 
@@ -672,6 +694,7 @@ func _rpc_board(rows: Array, zone: Vector3, zone_time: float, wave: int, fields 
 			f.gg_tier = int(r[3])
 			f.ping_ms = int(r[4])
 			f.hill_score = float(r[5])
+			f.streak = int(r[6])
 
 
 func _client_step(dt: float, local_cmd: Dictionary) -> void:
@@ -691,7 +714,8 @@ func _client_step(dt: float, local_cmd: Dictionary) -> void:
 			int(bool(local_cmd.get("fire", false))) | int(local_fighter.ads) << 1 | int(bool(local_cmd.get("jump", false))) << 2 | int(bool(local_cmd.get("duck", false))) << 3,
 			local_fighter.weapon_idx)
 		# Einmalige Tastendrücke gehen gesichert raus, sonst verschluckt ein verlorenes Paket den Dash.
-		var press := int(bool(local_cmd.get("dash", false))) | int(bool(local_cmd.get("reload", false))) << 1 | int(bool(local_cmd.get("melee", false))) << 2 | int(bool(local_cmd.get("nade", false))) << 3
+		var press := int(bool(local_cmd.get("dash", false))) | int(bool(local_cmd.get("reload", false))) << 1 | int(bool(local_cmd.get("melee", false))) << 2 | int(bool(local_cmd.get("nade", false))) << 3 | int(local_fighter.air_jumped) << 4
+		local_fighter.air_jumped = false
 		if local_fighter.alive and press != 0:
 			_rpc_client_press.rpc_id(1, press)
 			if press & 4 and local_fighter.weapon().id != "blade" and local_fighter.melee_cd <= 0.0 and local_fighter.reload_t <= 0.0:
@@ -706,6 +730,7 @@ func _client_step(dt: float, local_cmd: Dictionary) -> void:
 	_step_projectiles(dt, get_world_3d().direct_space_state, false)
 	_step_nades(dt, get_world_3d().direct_space_state, false)
 	_step_pools(dt)
+	streaks.step(dt, false)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
@@ -739,6 +764,8 @@ func _rpc_client_press(keys: int) -> void:
 			f.remote_input.reload = f.remote_input.reload or bool(keys & 2)
 			f.remote_input.melee = f.remote_input.melee or bool(keys & 4)
 			f.remote_input.nade = f.remote_input.nade or bool(keys & 8)
+			if keys & 16:
+				f.remote_input.air_t = 0.25
 			return
 
 
@@ -999,7 +1026,7 @@ func _burst(p: Dictionary, impact: Vector3, hit: Dictionary, owner: Fighter) -> 
 			# Raketen: bis zwei Meter voll, danach fällt es bis zum Rand auf gut ein Drittel
 			if w.projectile == "rocket":
 				falloff = clampf(1.0 - 0.65 * maxf(0.0, d - 2.0) / maxf(0.1, radius - 2.0), 0.35, 1.0)
-			var mult := (0.35 if w.projectile == "rocket" else 0.45) if f == owner else 1.0
+			var mult := (0.35 if w.projectile == "rocket" else 0.45) * (0.4 if f.has("spreng") else 1.0) if f == owner else 1.0
 			if f != owner or d < radius * (0.5 if w.projectile == "rocket" else 0.65):
 				_damage_fighter(f, owner, float(w.damage) * falloff * mult, str(w.name), false, f.body_point(center))
 	if not hit.is_empty() and hit.collider.has_meta("barrel"):
@@ -1120,15 +1147,27 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 				if str(weapon.name) == wep_name:
 					attacker.weapon_kills[weapon.id] = int(attacker.weapon_kills.get(weapon.id, 0)) + 1
 					break
-			attacker.streak += 1
+			var other := _other_kill(wep_name)
+			for key: String in [other, "boss" if victim.boss else ""]:
+				if not key.is_empty():
+					attacker.extra[key] = int(attacker.extra.get(key, 0)) + 1
+			if attacker.has("adrenalin") and attacker.alive:
+				attacker.hp = maxf(attacker.hp, minf(Fighter.MAX_HP * attacker.tough, attacker.hp + 35.0))
+			# Drohne und Orbitalschlag verlängern die Serie nicht, sonst liefe sie von allein weiter
+			var counts := other not in ["drohne", "orbit"]
+			if counts:
+				attacker.streak += 1
+				attacker.best_streak = maxi(attacker.best_streak, attacker.streak)
 			if mode == "infection" and attacker.infected and not victim.infected:
 				_infect(victim)
-			if attacker.streak in [5, 10, 15]:
+			if counts and attacker.streak in [5, 10, 15] and not (_with_streaks() and Streaks.due(attacker.streak) >= 0):
 				announce("%s IST NICHT ZU STOPPEN" % attacker.pname.to_upper(), "%d ABSCHÜSSE IN FOLGE" % attacker.streak, Ui.AMBER)
 			_emit_kill(attacker.pname, victim.pname, wep_name)
 			if Net.online:
 				_rpc_kill_feed.rpc(attacker.pname, victim.pname, wep_name)
 
+			if counts and _with_streaks() and not (mode == "survival" and attacker.team == 1):
+				_reward(attacker)
 			# Mode win & progression checks
 			if mode == "infection" and fighters.all(func(f: Fighter) -> bool: return f.infected):
 				_finish_match(attacker)
@@ -1157,6 +1196,46 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 				_rpc_kill_feed.rpc(victim.pname, victim.pname, "Selbsteliminierung")
 
 
+## Abschüsse, die zu keiner Waffe gehören
+func _other_kill(title: String) -> String:
+	if title == "Nahkampf":
+		return "nahkampf"
+	for n: Dictionary in Data.NADES:
+		if str(n.name) == title:
+			return "granate"
+	for s: Dictionary in Data.STREAKS:
+		if str(s.name) == title:
+			return str(s.id)
+	return ""
+
+
+func _with_streaks() -> bool:
+	return _events and Data.has_streaks(mode)
+
+
+func _reward(f: Fighter) -> void:
+	var kind := Streaks.due(f.streak)
+	if kind < 0 or not f.alive:
+		return
+	var at := streaks.spots(f) if str(Data.STREAKS[kind].id) == "orbit" else PackedVector3Array()
+	streaks.begin(kind, f, at)
+	if Net.online:
+		_rpc_streak.rpc(f.fid, kind, at)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_streak(fid: int, kind: int, at: PackedVector3Array) -> void:
+	var f: Fighter = by_fid.get(fid, null)
+	if active and f and streaks and kind >= 0 and kind < Data.STREAKS.size():
+		streaks.begin(kind, f, at)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_drone_shot(fid: int, to: Vector3) -> void:
+	if active and streaks:
+		streaks.show_shot(fid, to)
+
+
 func _pickup_note(kind: String) -> void:
 	Sfx.play("pickup", -2.0)
 	var label := "+45 HP" if kind == "health" else ("+SCHILD VOLL" if kind == "shield" else "%s AUFGENOMMEN!" % str(Data.weapon(kind).name).to_upper())
@@ -1177,8 +1256,8 @@ func _apply_pickup(f: Fighter, p: Dictionary) -> void:
 	var used := false
 	match str(p.kind):
 		"health":
-			if f.hp < Fighter.MAX_HP:
-				f.hp = minf(Fighter.MAX_HP, f.hp + 45.0)
+			if f.hp < Fighter.MAX_HP * f.tough:
+				f.hp = minf(Fighter.MAX_HP * f.tough, f.hp + 45.0)
 				used = true
 		"shield":
 			if f.shield < Fighter.MAX_SHIELD:
@@ -1190,7 +1269,7 @@ func _apply_pickup(f: Fighter, p: Dictionary) -> void:
 				used = true
 	if not used:
 		return
-	if f.nades < Fighter.NADES and Data.has_nades(mode) and not f.infected:
+	if f.nades < f.nade_max() and Data.has_nades(mode) and not f.infected:
 		f.nades += 1  # Jede Aufnahme füllt auch eine Granate nach
 	p.active = false
 	p.timer = 14.0 if p.kind in ["railgun", "rocket"] else 10.0
@@ -1390,6 +1469,11 @@ func _death_fx(f: Fighter, push: Vector3, force: float, effect := 0, by := -1) -
 		col = Color("38bfff")
 	elif effect == 2:
 		col = Color("ffc540")
+	elif effect == 3:
+		col = Color("ffb02e")
+		for i in 3:
+			fx.sprite(2, at + Vector3(0, 0.5 * i, 0), col.lerp(Color("ff3a5c"), 0.4 * i), 0.3, 1.1 + 0.4 * i, 0.35 + 0.15 * i, 2.0)
+		fx.sparks(at + Vector3(0, 0.6, 0), Vector3.UP, Color("ffe08a"), 30, 10.0, 0.5, 1.1)
 	_sound_at("death", at, f.is_local)
 	fx.fall(f, push, force)
 	fx.sparks(at, push + Vector3(0, 0.4, 0), col, 22 if effect == 0 else 40, 8.0, 0.8, 0.7)
@@ -1434,13 +1518,16 @@ func _pick_spawn(for_fighter: Fighter) -> Dictionary:
 
 
 func _step_survival(dt: float) -> void:
-	if not fighters.any(func(f: Fighter) -> bool: return f.team == 0 and not f.is_bot and f.alive):
+	if not fighters.any(func(f: Fighter) -> bool: return f.team == 0 and f.peer > 0 and f.alive):
 		_finish_match()
 		return
 	if fighters.any(func(f: Fighter) -> bool: return f.team == 1 and f.alive):
 		_survival_delay = 2.0
 		return
 	_survival_delay -= dt
+	if wave_goal > 0 and survival_wave >= wave_goal:
+		_finish_match(fighters.filter(func(f: Fighter) -> bool: return f.team == 0 and f.peer > 0)[0])
+		return
 	if _survival_delay <= 0.0:
 		survival_wave += 1
 		_survival_delay = 2.0
@@ -1770,13 +1857,18 @@ func _nade_boom(n: Dictionary) -> void:
 				hurt += f.shield
 				f.shield_delay = 6.0
 				_shock(f)
-		_damage_fighter(f, by, hurt * (0.5 if f == by else 1.0), str(info.name), false, body)
+		_damage_fighter(f, by, hurt * (_own_blast(f) if f == by else 1.0), str(info.name), false, body)
 		if _over:
 			return
 	if info.id == "splitter":
 		for b in arena.barrels.size():
 			if arena.barrels[b].on and at.distance_to(arena.barrels[b].pos) <= float(info.radius) * 0.8:
 				_fuses.append([b, 0.14, n.by])
+
+
+## Wie viel von der eigenen Explosion ankommt
+func _own_blast(f: Fighter) -> float:
+	return 0.2 if f.has("spreng") else 0.5
 
 
 func _shock(f: Fighter) -> void:
@@ -2022,6 +2114,7 @@ func _step_zones(dt: float) -> void:
 				for f in fighters:
 					if f.team == side and _in_zone(z, f):
 						f.hill_score += 1.0
+						f.extra["zones"] = int(f.extra.get("zones", 0)) + 1
 		elif n[0] == 0 and int(z.owner) >= 0:
 			z.heat = move_toward(float(z.heat), -1.0 if int(z.owner) == 0 else 1.0, dt * 0.2)
 		if int(z.owner) >= 0:
@@ -2157,7 +2250,7 @@ func _finish_match(forced_winner: Fighter = null) -> void:
 					winner = candidate
 					break
 	if mode == "survival":
-		winner = null
+		winner = forced_winner  # Nur ein Auftrag der Liga lässt sich gewinnen
 	elif mode not in ["team", "zones", "infection"] and not forced_winner and ranked.size() > 1:
 		var first := ranked[0]
 		var second := ranked[1]
@@ -2175,6 +2268,8 @@ func _finish_match(forced_winner: Fighter = null) -> void:
 			"shots": f.shots,
 			"hit_shots": mini(f.shots, f.hit_shots),
 			"heads": f.heads,
+			"best": f.best_streak,
+			"extra": f.extra,
 			"hill_score": int(f.hill_score),
 			"infected": f.infected,
 			"deaths": f.deaths,
@@ -2190,6 +2285,7 @@ func _finish_match(forced_winner: Fighter = null) -> void:
 		"winner_team": winner.team if winner and Data.teams(mode) else -1,
 		"winner_fid": winner.fid if winner else -1,
 		"final": forced_winner != null,
+		"league": league,
 		"rows": rows,
 	}
 	if Net.online:

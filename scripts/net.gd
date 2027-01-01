@@ -14,14 +14,14 @@ signal host_moved(ready_now: bool)  # Der Gastgeber ist weg, ein Mitspieler füh
 const PORT := 47820
 const FIND_PORT := 47821
 const MAX_PLAYERS := 8
-const MAGIC := "CHROMEPROT6"
+const MAGIC := "CHROMEPROT7"
 const VOTE_TIME := 20.0
 
 var map_votes := {}
 var vote_arenas: Array = []  # drei Arenen zur Wahl
 var vote_left := -1.0  # Sekunden bis zur nächsten Runde, negativ = keine Abstimmung
 var players := {}  # peer_id -> {name, skin, ready, sys}
-var me := {"name": "Runner", "skin": 0, "ready": false, "sys": "pc", "guns": {}, "stickers": [], "effect": 0, "nade": 0, "watch": false}
+var me := {"name": "Runner", "skin": 0, "ready": false, "sys": "pc", "guns": {}, "stickers": [], "effect": 0, "nade": 0, "implant": 0, "watch": false}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}
 var settings := {"mode": "dm", "arena": -1, "bots": 3, "diff": 1, "minutes": 5, "kill_limit": 15, "events": true, "friends": true}
@@ -307,11 +307,12 @@ func _clean(info: Dictionary) -> Dictionary:
 		"stickers": Profile.clean_stickers(info.get("stickers", [])),
 		"effect": clampi(int(info.get("effect", 0)), 0, Profile.EFFECTS.size() - 1),
 		"nade": clampi(int(info.get("nade", 0)), 0, Data.NADES.size() - 1),
+		"implant": clampi(int(info.get("implant", 0)), 0, Data.IMPLANTS.size() - 1),
 	}
 
 
 func _entry(fid: int, peer: int, p: Dictionary) -> Dictionary:
-	return {"fid": fid, "peer": peer, "skin": p.skin, "name": p.name, "guns": p.guns, "stickers": p.stickers, "effect": p.get("effect", 0), "nade": p.get("nade", 0)}
+	return {"fid": fid, "peer": peer, "skin": p.skin, "name": p.name, "guns": p.guns, "stickers": p.stickers, "effect": p.get("effect", 0), "nade": p.get("nade", 0), "implant": p.get("implant", 0)}
 
 
 func changed_me() -> void:
@@ -493,6 +494,7 @@ func start_match() -> void:
 			"name": names[i % names.size()],
 			"guns": Profile.bot_look(),
 			"nade": randi() % Data.NADES.size(),
+			"implant": randi() % Data.IMPLANTS.size(),
 		})
 	_sides(roster, mode, people, together)
 	in_match = true
@@ -547,7 +549,7 @@ func _late_side(entry: Dictionary) -> void:
 			entry.infected = true
 
 
-## Solo-Schießstand direkt aus der Waffenschmiede oder den Einstellungen (alle 9 Waffen, 4 friedliche Ziel-Bots).
+## Solo-Schießstand direkt aus der Waffenschmiede oder den Einstellungen (alle Waffen, 4 friedliche Ziel-Bots).
 func start_range(start_weapon := 3, arena_i := 0) -> void:
 	var mine := _entry(0, my_id(), _clean(me))
 	mine["start_weapon"] = clampi(start_weapon, 0, Data.WEAPONS.size() - 1)
@@ -572,6 +574,15 @@ func start_range(start_weapon := 3, arena_i := 0) -> void:
 		"roster": roster,
 	}
 	_begin(cfg)
+
+
+## Auftrag der Straßenliga, immer allein gegen die KI
+func start_league(id: String) -> void:
+	var job := League.find(id)
+	if online or job.is_empty():
+		return
+	last_cfg = League.cfg(job, _entry(0, my_id(), _clean(me)))
+	_begin(last_cfg)
 
 
 @rpc("authority", "call_local", "reliable")

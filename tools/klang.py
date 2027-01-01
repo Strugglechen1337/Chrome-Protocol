@@ -1,6 +1,6 @@
 """Mischt alle Geräusche und die Musik von Chrome Protocol.
 
-python tools/klang.py QUELLORDNER [Gruppe ...]     Gruppen: waffen, wumms, medaillen, treffer, figur, menue, regen, musik (ohne Angabe: alles)
+python tools/klang.py QUELLORDNER [Gruppe ...]     Gruppen: waffen, serie, wumms, medaillen, treffer, figur, menue, regen, musik (ohne Angabe: alles)
 Echte Aufnahmen (alle CC0, Urheber in QUELLEN.md) treffen auf gerechnete Schichten: Tiefbass für die Wucht, Energie für den Cyberpunk-Klang.
 Mehrere Fassungen heißen NAME_2, NAME_3 ... und werden im Spiel ausgelost. Braucht numpy (steckt in Blenders Python) und ffmpeg.
 """
@@ -133,6 +133,18 @@ def waffen():
     put("plasma_hit", [hall(drive(mix((zap(700 * k, 60, 0.5, 0.12, 6.0, 1.5), 1.0, 0), (thump(150, 40, 0.14), 1.0, 0), (crack(0.35, 0.07, 900, 8000), 0.7, 0), (take("knall/bang_03.ogg", 1.2, sec=0.5), 0.4, 0)), 2.0), 0.7, 0.22) for k in (1.0, 1.15)])
 
 
+def serie():
+    """Revolver, Maschinengewehr und die Serien-Belohnungen Aufklärer, Drohne und Orbitalschlag."""
+    gew = (0.58, 3.22, 5.99, 9.12)
+    put("revolver", [hall(drive(mix((take("w_gewehr.wav", 0.8 + 0.03 * i, gew[i], 0.5), 1.0, 0), (take("knall/cannon_02.ogg", 1.3, sec=0.5), 0.5, 0), (thump(200, 44, 0.13, 0.6), 1.15, 0), (crack(0.08, 0.012, 2200), 0.5, 0), (ping((2600, 3900), 0.0, 0.05, 0.25), 0.1, 0.01)), 2.5), 1.1, 0.28) for i in range(3)])
+    put("mg", [hall(drive(mix((take("w_gewehr.wav", 0.84 + 0.025 * i, gew[i], 0.24), 1.0, 0), (thump(150, 50, 0.055, 0.25), 0.9, 0), (take("metall/metal_close_01.ogg", 1.7, sec=0.08), 0.22, 0.03), (zap(1500, 240, 0.1, 0.025, 1.0), 0.12, 0)), 2.3), 0.4, 0.14) for i in range(4)], 0.84)
+    put("scan", [hall(mix((zap(700, 2600, 0.5, 0.2, 0.6, 2.0, 7), 0.7, 0), (ping((1568, 2093, 1568), 0.16, 0.1, 0.8, 0.3), 0.7, 0.1)), 0.7, 0.3)], 0.7)
+    put("drohne", [mix((zap(2600 * k, 700, 0.12, 0.03, 1.6, 1.5, 26), 0.9, 0), (crack(0.06, 0.01, 2500), 0.6, 0), (thump(240, 90, 0.03, 0.12), 0.7, 0)) for k in (1.0, 1.09, 0.92)], 0.65)
+    t = T(1.3)
+    put("orbit_ruf", [hall(mix((sweep(300 + 1900 * (t / 1.3) ** 2.2) * np.minimum(t / 0.2, 1) * (0.6 + 0.4 * np.sign(np.sin(TAU * 11 * t))), 0.5, 0), (band(noise(1.3) * (t / 1.3) ** 2, 900, 6000), 0.4, 0)), 0.5, 0.25)], 0.6)
+    put("orbit", [hall(drive(mix((thump(160, 24, 0.5, 1.6, 9), 1.4, 0), (take("knall/cannon_04.ogg", 0.7, sec=1.4), 0.9, 0), (zap(5200, 70, 1.0, 0.25, 5.0, 1.33, 8), 0.5, 0), (crack(0.9, 0.2, 900, 9000), 0.6, 0)), 2.6), 2.2, 0.35, 90, 4000)[:int(SR * 3)]], 0.95)
+
+
 def wumms():
     """Druckschicht für die eigenen Schüsse, rein gerechnet. Obertöne, damit auch kleine Lautsprecher sie tragen."""
     put("wumms", [drive(mix((thump(230 * k, 62, 0.055, 0.22, 34), 1.0, 0), (thump(120 * k, 44, 0.08, 0.3, 20), 0.8, 0), (crack(0.03, 0.005, 900, 5000), 0.55, 0)), 3.2) for k in (1.0, 1.08, 0.93)], 0.92)
@@ -222,6 +234,6 @@ def musik():
 
 
 if __name__ == "__main__":
-    for f in (waffen, wumms, medaillen, treffer, figur, menue, regen, musik):
+    for f in (waffen, serie, wumms, medaillen, treffer, figur, menue, regen, musik):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
             f()

@@ -1,7 +1,7 @@
 extends Node
 ## Geräusche mit Richtung und Entfernung, Raumhall und Musik für Menü und Match. Erzeugt mit tools/klang.py.
 
-const NAMES := ["pistol", "smg", "shotgun", "rifle", "plasma", "sniper", "railgun", "rocket", "blade",
+const NAMES := ["pistol", "smg", "shotgun", "rifle", "plasma", "revolver", "mg", "sniper", "railgun", "rocket", "blade", "scan", "drohne", "orbit_ruf", "orbit",
 	"explosion", "plasma_hit", "impact", "whiz", "shell", "hit", "headshot", "hit_shield", "shield_break", "kill", "streak", "death",
 	"hurt", "hurt_shield", "step", "land", "jump", "dash", "slide", "jumppad", "pickup", "mag_out", "mag_in", "bolt", "draw", "zoom",
 	"levelup", "xp", "win", "sticker", "ui_tick", "ui_click",
@@ -11,7 +11,7 @@ const SPOKEN := ["get_ready", "victory", "defeat", "flawless", "double_kill", "t
 	"killstreak", "rampage", "unstoppable", "godlike", "humiliated", "first_blood", "revenge", "epic"]
 const MATCH_MUSIC := ["match1", "match2", "match3"]
 ## Wie weit ein Geräusch trägt (Meter bis zur halben Lautstärke etwa)
-const LOUD := {"step": 3.0, "shell": 2.0, "impact": 5.0, "hit": 5.0, "sniper": 20.0, "railgun": 18.0, "explosion": 20.0, "shotgun": 14.0}
+const LOUD := {"step": 3.0, "shell": 2.0, "impact": 5.0, "hit": 5.0, "sniper": 20.0, "railgun": 18.0, "explosion": 20.0, "shotgun": 14.0, "revolver": 15.0, "mg": 13.0, "drohne": 7.0, "orbit_ruf": 12.0, "orbit": 30.0}
 
 var volume := 0.8:
 	set(v):

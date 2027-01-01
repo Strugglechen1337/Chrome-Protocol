@@ -4,7 +4,7 @@
 
 <p align="center">
 <b>Cyberpunk-Arena-Shooter für Windows, Linux und Android, auch für den AYN Thor.</b><br>
-Bis zu acht Runner, sieben Arenen, acht Spielmodi, neun Waffen. Allein gegen Bots oder zusammen im WLAN und übers Internet.
+Bis zu acht Runner, sieben Arenen, acht Spielmodi, elf Waffen. Allein gegen Bots oder zusammen im WLAN und übers Internet.
 </p>
 
 <p align="center">
@@ -25,9 +25,12 @@ Bis zu acht Runner, sieben Arenen, acht Spielmodi, neun Waffen. Allein gegen Bot
 
 ## Was dich erwartet
 
+- **Straßenliga:** 15 Aufträge in drei Vierteln, jeder mit drei Sternen. Am Ende jedes Viertels wartet ein Boss.
+- **Serien-Belohnungen:** Drei, fünf und acht Abschüsse ohne Tod bringen Aufklärer, Kampfdrohne und Orbitalschlag.
+- **Implantate:** Doppelsprung, Reflexe, Adrenalin, Panzerhaut oder Sprengsatz, eines davon trägst du im Match.
 - **Wuchtige Waffen:** Harter, sauberer Rückstoß, Trefferkreuz, Schadenszahlen, Funken und Hülsen. Mit Controller spürst du jeden Schuss.
 - **Granaten & Nahkampf:** Splitter, EMP oder Brandladung, dazu ein Klingenhieb auf Knopfdruck. Von hinten ist er tödlich.
-- **Schnelle Bewegung:** Rutschen, ducken, an Kanten hochziehen, Doppelsprung und Cyber-Dash.
+- **Schnelle Bewegung:** Rutschen, ducken, an Kanten hochziehen und Cyber-Dash.
 - **Kerne:** Überladung, Turbo, Phantom und Panzerung erscheinen mitten in der Arena. Wer zuerst da ist, hat für kurze Zeit die Oberhand.
 - **Sniper mit Cyber-Zielfernrohr:** 6- und 12-facher Zoom, ein Kopftreffer schaltet sofort aus.
 - **Butterweiche Steuerung (bis 120 FPS):** 3D-Physik-Interpolation, Dual-Zone-Stick-Kurve, 3-stufige **diskrete Controller-Zielhilfe**, optionales **Gyro-Feinzielen** (AYN Thor) und **Cyber-Radar**.
@@ -37,9 +40,23 @@ Bis zu acht Runner, sieben Arenen, acht Spielmodi, neun Waffen. Allein gegen Bot
 - **Acht Spielmodi:** Vom klassischen Deathmatch über Teams und Kontrollzone bis zu gemeinsamen Gegnerwellen, siehe [unten](#spielmodi).
 - **Kill-Kamera & Zeitlupe:** Nach dem Aus siehst du über die Schulter des Gegners, wie es passiert ist. Der entscheidende Abschuss läuft in Zeitlupe.
 - **Lebendige Arenen:** Stromausfall, wenig Schwerkraft und Nachschub mischen das Match auf. Lässt sich abschalten.
-- **Statistik, Aufgaben & Prestige:** Tages- und Wochenaufgaben, Waffenmeisterschaft, Kill-Effekte und zwei besondere Skins.
+- **Statistik, Aufgaben & Prestige:** Jeden Tag drei neue Aufgaben, Waffenmeisterschaft, Kill-Effekte und besondere Skins.
 - **Ohne Server:** Im WLAN finden sich die Geräte von selbst, übers Internet reicht ein Einladungscode.
 - **Aktuell mit einem Klick:** Das Spiel meldet neue Versionen und lädt sie geprüft herunter.
+
+## Straßenliga
+
+<p align="center"><img src="docs/liga.jpg" alt="Straßenliga mit Aufträgen, Sternen und dem ersten Boss" width="85%"></p>
+
+Allein gegen die KI, vom Hafenviertel bis zur Konzernhöhe. Ein Stern für den Sieg, zwei für Zusatzziele wie „höchstens 4 Tode“ oder „5 Abschüsse mit dem Revolver“. Sterne öffnen das nächste Viertel und bringen einen Kill-Effekt, einen Lack und einen Skin, die es nur hier gibt.
+
+## Serien-Belohnungen
+
+| | |
+|:---:|:---:|
+| ![Kampfdrohne](docs/drohne.jpg)<br>**Kampfdrohne** (5 Abschüsse)<br>Fliegt 20 Sekunden mit und schießt auf alles, was sie sieht | ![Orbitalschlag](docs/orbitalschlag.jpg)<br>**Orbitalschlag** (8 Abschüsse)<br>Drei Strahlen auf die nächsten Gegner. Wer aus dem Ring läuft, überlebt |
+
+Nach drei Abschüssen markiert der **Aufklärer** zwölf Sekunden lang alle Gegner, im Team für alle. Wer fällt, fängt von vorn an. In One Shot, Infection und Gun Game gibt es keine Belohnungen, und mit abgeschalteten Arena-Ereignissen bleiben sie überall weg.
 
 ## Spielmodi
 
@@ -73,7 +90,7 @@ Welche Granate du mitnimmst, stellst du in der Waffenschmiede ein. Zwei hast du 
 
 ## Waffen
 
-<p align="center"><img src="docs/arsenal.jpg" alt="Alle neun Waffen" width="100%"></p>
+<p align="center"><img src="docs/arsenal.jpg" alt="Alle elf Waffen und die Kampfdrohne" width="100%"></p>
 
 | Stufe | Waffe | Typ | Besonderheit |
 |---|---|---|---|
@@ -82,16 +99,18 @@ Welche Granate du mitnimmst, stellst du in der Waffenschmiede ein. Zwei hast du 
 | 3 | **Kinetik-12** | Schrotflinte | 7 Projektile pro Schuss, verheerend im Nahkampf |
 | 4 | **Helix-AR** | Sturmgewehr | Ausgewogenes Allround-Gewehr mit engem ADS-Visier |
 | 5 | **Hyper-Plasma** | Plasmakarabiner | Leuchtende Energiekugeln mit Flächenschaden |
-| 6 | **Apex-09** | Scharfschützengewehr | Zielfernrohr mit 6× und 12×, Kopftreffer schalten sofort aus |
-| 7 | **Rail-V8** | Railgun | Sofortiger Hochenergie-Strahl mit hoher Durchschlagskraft |
-| 8 | **Hydra-RL** | Raketenwerfer | Explosive Cyber-Raketen mit großem Explosionsradius |
-| 9 | **Overdrive-Klinge** | Cyber-Klinge *(Finale)* | Bewegungsboost + Kurzstrecken-Energiehieb — Sieg bei Abschuss |
+| 6 | **Donner K50** | Schwerer Revolver | Sechs Schuss mit enormer Wucht, jeder sollte sitzen |
+| 7 | **Goliath G60** | Maschinengewehr | 75 Schuss am Gurt, dafür läufst du langsamer |
+| 8 | **Apex-09** | Scharfschützengewehr | Zielfernrohr mit 6× und 12×, Kopftreffer schalten sofort aus |
+| 9 | **Rail-V8** | Railgun | Sofortiger Hochenergie-Strahl mit hoher Durchschlagskraft |
+| 10 | **Hydra-RL** | Raketenwerfer | Explosive Cyber-Raketen mit großem Explosionsradius |
+| 11 | **Overdrive-Klinge** | Cyber-Klinge *(Finale)* | Bewegungsboost + Kurzstrecken-Energiehieb — Sieg bei Abschuss |
 
 ## Waffenschmiede
 
 <p align="center"><img src="docs/schmiede.jpg" alt="Waffenschmiede mit Lacken, Leuchtfarben, Visieren und Modulen" width="85%"></p>
 
-Jede Waffe bekommt ihren eigenen Look. Bei fünf Waffen wählst du außerdem zwischen Kimme und Korn, Mini-Visier und Holo-Visier. Module haben immer einen Vorteil und einen Nachteil, damit es fair bleibt.
+Jede Waffe bekommt ihren eigenen Look. Bei sieben Waffen wählst du außerdem zwischen Kimme und Korn, Mini-Visier und Holo-Visier. Module haben immer einen Vorteil und einen Nachteil, damit es fair bleibt.
 
 ## Installieren
 
@@ -109,20 +128,20 @@ Jede Waffe bekommt ihren eigenen Look. Bei fünf Waffen wählst du außerdem zwi
 | Zielen / Umsehen | Rechter Stick *(mit optionaler Zielhilfe)* | Maus |
 | Feuern | `RT` (`R2`) | Linke Maustaste |
 | Zielen / Zoom (ADS) | `LT` (`L2`) | Rechte Maustaste |
-| Springen | `A` oder `LB` (`L1`) | Leertaste |
+| Springen | `A` oder `LB` (`L1`), mit Doppelsprung in der Luft noch einmal | Leertaste |
 | Hochziehen | an einer Kante weiter nach vorn drücken | `W` gedrückt halten |
 | Rutschen / Ducken | `L3` oder Steuerkreuz links | `C` oder `Strg` |
 | Cyber-Dash | `B` | `Umschalt` (`Shift`) |
 | Nahkampf | `R3` | `V`, `F` oder mittlere Maustaste |
 | Granate werfen | `Y` oder Steuerkreuz rechts | `G` |
 | Nachladen | `X` | `R` |
-| Waffe wechseln | `RB` (`R1`) tippen, Steuerkreuz hoch zurück | `1`–`9`, `Q` oder Mausrad |
+| Waffe wechseln | `RB` (`R1`) tippen, Steuerkreuz hoch zurück | `1`–`0`, `Q` oder Mausrad |
 | Waffenrad | `RB` (`R1`) halten, rechter Stick wählt | – |
 | Vergrößerung im Zielfernrohr | `RB` (`R1`) | `Q` oder Mausrad |
 | Scoreboard | `Select` (`Back`) | `Tab` |
 | Chat / Schnellnachrichten | Steuerkreuz runter | `T` |
 | Pause / Vollbild | `Start` | `Esc` / `F11` |
-| Menü-Navigation | Steuerkreuz / Stick, `A` Wählen, `B` Zurück, `LB`/`RB` Skin | Maus oder Pfeiltasten |
+| Menü-Navigation | Steuerkreuz / Stick, `A` Wählen, `B` Zurück, `LB`/`RB` Skin oder Viertel der Straßenliga | Maus oder Pfeiltasten |
 
 ## Zusammen spielen
 

@@ -219,6 +219,8 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_9:
 			_weapon_direct = e.physical_keycode - KEY_1
+		elif e.physical_keycode == KEY_0:
+			_weapon_direct = 9
 	if e.is_action_pressed("jump"):
 		_jump_queued = true
 	if e.is_action_pressed("dash"):

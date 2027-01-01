@@ -17,7 +17,7 @@ func _ready() -> void:
 
 func _physics_process(dt: float) -> void:
 	t += dt
-	if t > 45.0:
+	if t > 55.0:
 		check.call(false, "Modustest: Zeitüberschreitung")
 		finish.call()
 		set_physics_process(false)
@@ -29,6 +29,9 @@ func _physics_process(dt: float) -> void:
 
 var _mark := 0.0
 var _saw := false
+var _mate: Fighter
+var _low := 99.0
+var _top := 0.0
 
 
 func _host() -> void:
@@ -70,7 +73,31 @@ func _host() -> void:
 		g.score = [3.0, 50.0]
 		g._send_core(2, Vector3(20, 0.05, 20))
 		step = 8
-	elif step == 8 and t > 34.0:
+	elif step == 8 and t > 30.0:
+		# Der Mitspieler bekommt die Belohnungen für fünf und acht Abschüsse, die Bots halten still
+		var g: Node3D = main.game
+		for f: Fighter in g.fighters:
+			f.is_bot = false
+		_mate = g.fighters.filter(func(f: Fighter) -> bool: return f.peer > 1)[0]
+		var foe: Fighter = g.fighters.filter(func(f: Fighter) -> bool: return not f.friend(_mate))[0]
+		if not _mate.alive:
+			return
+		_mate.streak = 4
+		g._damage_fighter(foe, _mate, 9999.0, "Test")
+		foe.spawn_at(foe.global_position, 0.0)
+		_mate.streak = 7
+		g._damage_fighter(foe, _mate, 9999.0, "Test")
+		_mate.spawn_at(Vector3(-22, 0.05, 22), 0.0)
+		_low = 99.0
+		step = 9
+	elif step == 9:
+		if is_instance_valid(_mate) and _mate.alive:
+			_low = minf(_low, _mate.global_position.y)
+			_top = maxf(_top, _mate.global_position.y - _low)
+		if _top > 1.9 or t > 45.0:
+			check.call(_top > 1.9, "Doppelsprung des Mitspielers zählt beim Gastgeber (%.1f m)" % _top)
+			step = 10
+	elif step == 10:
 		finish.call()
 		set_physics_process(false)
 
@@ -97,5 +124,21 @@ func _client() -> void:
 		if not _saw and t < _mark + 3.0:
 			return
 		check.call(_saw, "Mitspieler sieht die fliegende Granate")
-		finish.call()
+		step = 5
+	elif step == 5 and g.streaks.drones.has(g.me().fid):
+		check.call(true, "Kampfdrohne kommt beim Mitspieler an")
+		step = 6
+	elif step == 6 and not g.streaks.strikes.is_empty():
+		check.call(g.streaks.strikes[0].by == g.me().fid, "Orbitalschlag kommt beim Mitspieler an")
+		step = 7
+		_mark = t
+	elif step == 7 and t > _mark + 2.5:
+		# Zweimal kurz springen wie mit der Taste
 		set_physics_process(false)
+		for wait: float in [0.1, 0.25, 0.1, 1.5] + [0.1, 0.25, 0.1, 1.5]:
+			if wait == 0.1:
+				Input.action_press("jump")
+			else:
+				Input.action_release("jump")
+			await get_tree().create_timer(wait).timeout
+		finish.call()

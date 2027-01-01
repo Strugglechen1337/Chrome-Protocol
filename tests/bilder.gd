@@ -44,7 +44,7 @@ func ego() -> void:
 		main.game._host_fire(f[0], f[0].get_world_3d().direct_space_state)
 		await frames(5 if Data.WEAPONS[i].id == "blade" else 1)
 		await snap("ego_%d_%s_schuss" % [i, Data.WEAPONS[i].id])
-		if i in [3, 5]:
+		if Data.WEAPONS[i].id in ["rifle", "plasma", "revolver", "mg"]:
 			f[0].start_reload()
 			await frames(int(float(f[0].weapon().reload) * 60.0 * 0.4))
 			await snap("ego_%d_%s_laden" % [i, Data.WEAPONS[i].id])
@@ -576,7 +576,7 @@ func hieb() -> void:
 func laden() -> void:
 	await begin(0)
 	var me: Fighter = main.game.local_fighter
-	for i in 8:
+	for i in Data.index("blade"):
 		me.unlock_weapon(i)
 		me.set_weapon(i)
 		await get_tree().create_timer(0.7).timeout
@@ -815,3 +815,121 @@ func tasten() -> void:
 	main._solo()
 	await frames(20)
 	await snap("tasten_solo")
+
+
+## Serien-Belohnungen: Drohne, Aufklärer und Orbitalschlag
+func serien() -> void:
+	var f := await begin(3)
+	var g: Node3D = main.game
+	f[0].spawn_at(Vector3(-22, 0.05, 22), 0.0)
+	f[1].spawn_at(Vector3(-23, 0.05, 9), PI)
+	f[2].spawn_at(Vector3(-19, 0.05, 3), PI)
+	f[3].spawn_at(Vector3(4, 0.05, 4), PI)
+	await frames(30)
+	f[0].streak = 3
+	g.streaks.begin(0, f[0], PackedVector3Array())
+	await frames(20)
+	await snap("serie_scan")
+	f[0].streak = 5
+	g.streaks.begin(1, f[0], PackedVector3Array())
+	g.streaks.drones[f[0].fid].way = 0.0
+	await frames(50)
+	await snap("serie_drohne")
+	for i in 40:
+		f[1].hp = 100.0
+		await frames(1)
+		if i % 13 == 0:
+			g.streaks.show_shot(f[0].fid, f[1].body_point(f[1].eye_pos()))
+			await frames(2)
+			await snap("serie_drohne_schuss_%d" % i)
+	f[0].streak = 8
+	g.streaks.begin(2, f[0], g.streaks.spots(f[0]))
+	await frames(40)
+	await snap("serie_orbit_ring")
+	for i in 12:
+		await frames(6)
+		await snap("serie_orbit_%02d" % i)
+
+
+## Straßenliga, Startseite und Schmiede mit den neuen Zeilen
+func liga() -> void:
+	Profile.file = "user://probe.cfg"
+	Profile.xp = Profile.need(13)
+	Profile.league = {"h1": 7, "h2": 5, "h3": 1, "h4": 3, "h5": 5, "n1": 7, "n2": 1}
+	main._home()
+	await get_tree().create_timer(0.8).timeout
+	await snap("liga_start")
+	for id: String in ["h3", "h5", "n3", "k5"]:
+		main._league(int(League.find(id).chapter), id)
+		await get_tree().create_timer(0.8).timeout
+		await snap("liga_" + id)
+	main._home()
+	Net.me.skin = 8
+	main.turn = 2.75
+	main._show_model()
+	await get_tree().create_timer(0.8).timeout
+	await snap("liga_skin")
+	Net.me.skin = 0
+	main._forge()
+	for w: Array in [["revolver", 5, 1, 0], ["mg", 9, 2, 0]]:
+		Profile.loadout[w[0]] = {"paint": w[1], "glow": w[2], "mod": w[3]}
+		main.forge.pick = Data.index(w[0])
+		main.forge._show()
+		await get_tree().create_timer(0.5).timeout
+		await snap("liga_schmiede_" + w[0])
+	main._statistics()
+	await get_tree().create_timer(0.4).timeout
+	await snap("liga_statistik")
+	Net.start_league("h5")
+	await frames(60)
+	await snap("liga_boss")
+	var me: Fighter = main.game.local_fighter
+	me.kills = int(League.find("h5").limit) - 1
+	var boss: Fighter = main.game.fighters.filter(func(o: Fighter) -> bool: return o.boss)[0]
+	main.game._damage_fighter(boss, me, 9999.0, "Test")
+	await get_tree().create_timer(2.5).timeout
+	await snap("liga_ende")
+
+
+## Bildzeit in einem vollen Match, erst ohne, dann mit allen Serien-Belohnungen
+func last() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	await begin(7)
+	var g: Node3D = main.game
+	for f: Fighter in g.fighters:
+		f.is_bot = not f.is_local
+	for part: String in ["ohne", "mit"]:
+		await frames(120)
+		var times: Array[float] = []
+		var last := Time.get_ticks_usec()
+		var until := last + 12_000_000
+		var next := 0
+		var turn := 0
+		while last < until:
+			if part == "mit" and last > next:
+				# Alle Sekunde eine Drohne, jede dritte ein Orbitalschlag: viel mehr als in einem echten Match
+				next = last + 1_000_000
+				turn += 1
+				g.streaks.begin(1, g.fighters[turn % 8], PackedVector3Array())
+				if turn % 3 == 0:
+					g.streaks.begin(2, g.fighters[1], g.streaks.spots(g.fighters[1]))
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			times.append((now - last) / 1000.0)
+			last = now
+		times.sort()
+		print("STICKER Bildzeit %s Belohnungen: Mitte %.2f ms, 99 %% unter %.2f ms, längste %.1f ms" % [part, times[times.size() / 2], times[int(times.size() * 0.99)], times[-1]])
+
+
+## Alle Waffen einzeln auf der Bühne, für die Übersicht in docs/arsenal.jpg
+func arsenal() -> void:
+	Profile.file = "user://probe.cfg"
+	Profile.loadout = {}
+	main._forge()
+	for i in Data.WEAPONS.size():
+		main.forge.pick = i
+		main.forge._show()
+		main.screen.visible = false
+		await get_tree().create_timer(0.5).timeout
+		await snap("arsenal_%02d" % i)

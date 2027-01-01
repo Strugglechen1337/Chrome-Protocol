@@ -1,6 +1,6 @@
 # Übergabe
 
-Stand: 31.12.2026, Version 0.7.0 („Volle Bewegung“).
+Stand: 01.01.2027, Version 0.8.0 („Straßenliga“).
 
 ## Was wo liegt
 
@@ -9,6 +9,8 @@ Stand: 31.12.2026, Version 0.7.0 („Volle Bewegung“).
 | `scripts/game.gd` | Matchablauf beim Gastgeber, Modi, Schaden, Arena-Ereignisse, Matchende |
 | `scripts/fighter.gd` | Figur, Bewegung, Bots. `friend()` entscheidet allein, wer zusammengehört |
 | `scripts/net.gd` | Lobby, Teams (`_sides`), Abstimmung, Zuschauer, Wechsel des Gastgebers (`_host_lost`) |
+| `scripts/streaks.gd` | Aufklärer, Kampfdrohne, Orbitalschlag. Der Gastgeber vergibt und rechnet, jedes Gerät zeigt selbst |
+| `scripts/league.gd` | Aufträge, Sterne und Belohnungen der Straßenliga. Die Seiten dazu stehen in `main.gd` |
 | `scripts/kill_cam.gd` | Aufzeichnung und Wiederholung, läuft auf jedem Gerät für sich |
 | `scripts/city.gd` | Verkehr, Hologramme, Scheinwerfer, Dampf. Alles bewegt sich im Shader |
 | `scripts/watch_cam.gd` | Zuschauerkamera |
@@ -19,6 +21,8 @@ Stand: 31.12.2026, Version 0.7.0 („Volle Bewegung“).
 ## Regeln beim Weiterbauen
 
 - **Neuer Modus:** `MODES`, `MODE_TEXT` und `free_arms()` in `data.gd` ergänzen, Seiten in `friend()` und `_sides()`, Sieg in `_finish_match()`.
+- **Neuer Auftrag:** Zeile in `CONTRACTS` (`league.gd`). Ziele müssen erreichbar sein: In Survival gibt es nur ein Leben und je Welle höchstens 2 + Welle Gegner.
+- **Neue Tagesaufgabe:** Zeile in `TASKS` (`profile.gd`), gezählt wird in `League.tally`.
 - **Neue Granate / neuer Kern:** `NADES` oder `CORES` in `data.gd`, Wirkung in `game.gd` (`_nade_boom`, `_take_core`), Kern-Symbol als `assets/pickups/ID.svg`.
 - **Neue Waffe:** Danach `--test=bilder:symbole` starten, das zeichnet die Umrisse für Kill-Feed und Waffenrad.
 - **Neuer Skin:** `SKINS` in `data.gd`, `LOOKS` in `runner.gd` **und** `assets/textures/runner_skin_N.jpg`. Fehlt eins davon, fällt die Figur aus.
@@ -30,9 +34,9 @@ Stand: 31.12.2026, Version 0.7.0 („Volle Bewegung“).
 ## Prüfen
 
 ```bash
-godot --headless --fixed-fps 60 --path . -- --test=regeln      # dazu neu (nur Bewegung, Granaten, Kerne, Zonen), zonen, unit, dm, gungame, arenen-0 bis arenen-6
+godot --headless --fixed-fps 60 --path . -- --test=regeln      # dazu serien (Belohnungen, Implantate, Liga, Aufgaben), liga-h1 bis liga-k5 (ein Bot spielt den Auftrag), neu (nur Bewegung, Granaten, Kerne, Zonen), zonen, unit, dm, gungame, arenen-0 bis arenen-6
 tests/zuzweit.sh; tests/net_modes.sh; tests/net_host.sh
-godot --path . -- --test=bilder:modi                           # Bilder zum Ansehen, dazu neu, stadt, tasten, fabrik, runde, arenen, tempo
+godot --path . -- --test=bilder:modi                           # Bilder zum Ansehen, dazu serien, liga, arsenal, neu, stadt, tasten, fabrik, runde, arenen, tempo
 godot --rendering-method mobile --path . -- --test=bilder:leistung   # GPU-Zeit je Arena mit acht Kämpfern
 ```
 
@@ -40,4 +44,5 @@ godot --rendering-method mobile --path . -- --test=bilder:leistung   # GPU-Zeit 
 
 - Auf echtem Android (AYN Thor) noch nicht geprüft: Bildrate, Touch-Knöpfe beim Zuschauen, Kill-Kamera.
 - Der Wechsel des Gastgebers ist mit drei Programmen auf einem Rechner geprüft, nicht mit mehreren Geräten im WLAN.
+- Schwierigkeit der Straßenliga: Ein Bot als Spieler gewann 3 von 13 Aufträgen ohne Survival, ein Mensch hat sie noch nicht durchgespielt.
 - Balance von Infection und Survival mit echten Mitspielern.

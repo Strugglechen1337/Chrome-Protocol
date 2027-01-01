@@ -3,7 +3,7 @@ class_name Profile
 
 const FILE := "user://profil.cfg"
 const MAX_STICKERS := 8
-const EFFECTS := [{"name": "Standard", "level": 1}, {"name": "Ionenblitz", "level": 5}, {"name": "Goldsplitter", "level": 10}]
+const EFFECTS := [{"name": "Standard", "level": 1}, {"name": "Ionenblitz", "level": 5}, {"name": "Goldsplitter", "level": 10}, {"name": "Kronenregen", "level": 1, "stars": 8}]
 
 ## Lacke für alle Metallteile. pattern: 0 einfarbig, 1 Tarn, 2 Tiger, 3 Waben, 4 Digital, 5 Leiterbahnen, 6 Verlauf
 const PAINTS: Array[Dictionary] = [
@@ -22,6 +22,7 @@ const PAINTS: Array[Dictionary] = [
 	{"name": "Eistiger", "level": 18, "a": Color("bff2ff"), "b": Color("14527a"), "pattern": 2, "gloss": 0.55},
 	{"name": "Gold", "level": 20, "a": Color("ffb52e"), "b": Color("ffb52e"), "pattern": 0, "gloss": 1.0},
 	{"name": "Meisterchrom", "level": 1, "mastery": 100, "a": Color("cbd9ee"), "b": Color("4d81a8"), "pattern": 5, "gloss": 1.0},
+	{"name": "Ligagold", "level": 1, "stars": 18, "a": Color("17130f"), "b": Color("ffb02e"), "pattern": 3, "gloss": 0.9},
 ]
 const GLOWS: Array[Dictionary] = [
 	{"name": "Werk", "level": 1, "color": Color.WHITE},
@@ -49,7 +50,7 @@ const SIGHTS: Array[Dictionary] = [
 	{"id": "holo", "name": "Holo-Visier", "text": "Großes Fenster, holt Gegner näher heran", "fov": 47.0},
 ]
 ## Waffen mit wechselbarem Visier und was sie ab Werk tragen
-const SIGHT_OF := {"smg": 0, "shotgun": 0, "rifle": 2, "plasma": 1, "rocket": 2}
+const SIGHT_OF := {"smg": 0, "shotgun": 0, "rifle": 2, "plasma": 1, "revolver": 0, "mg": 2, "rocket": 2}
 const STICKERS: Array[Dictionary] = [
 	{"id": "blitz", "name": "Blitz", "level": 1}, {"id": "smiley", "name": "Smiley", "level": 1},
 	{"id": "stern", "name": "Stern", "level": 1}, {"id": "herz", "name": "Herz", "level": 1},
@@ -61,10 +62,30 @@ const STICKERS: Array[Dictionary] = [
 	{"id": "ziel", "name": "Fadenkreuz", "level": 12}, {"id": "chip", "name": "Chip", "level": 14},
 ]
 
+## Tagesaufgaben: Jeden Tag kommen drei davon dran. best = es zählt der beste Wert eines Matches, nicht die Summe
+const TASKS: Array[Dictionary] = [
+	{"id": "kills", "text": "%d Eliminierungen", "n": 15, "xp": 400},
+	{"id": "heads", "text": "%d Kopftreffer-Kills", "n": 5, "xp": 400},
+	{"id": "matches", "text": "%d Matches beenden", "n": 3, "xp": 350},
+	{"id": "wins", "text": "%d Siege", "n": 2, "xp": 500},
+	{"id": "best", "text": "%d Abschüsse in Folge", "n": 5, "xp": 500, "best": true},
+	{"id": "granate", "text": "%d Abschüsse mit Granaten", "n": 3, "xp": 400},
+	{"id": "nahkampf", "text": "%d Abschüsse im Nahkampf", "n": 3, "xp": 400},
+	{"id": "revolver", "text": "%d Abschüsse mit dem Revolver", "n": 5, "xp": 400},
+	{"id": "mg", "text": "%d Abschüsse mit dem Maschinengewehr", "n": 6, "xp": 400},
+	{"id": "shotgun", "text": "%d Abschüsse mit der Schrotflinte", "n": 5, "xp": 400},
+	{"id": "sniper", "text": "%d Abschüsse mit dem Scharfschützengewehr", "n": 4, "xp": 450},
+	{"id": "zones", "text": "%d Zonen in Domination erobern", "n": 5, "xp": 450},
+	{"id": "stars", "text": "%d neuer Stern in der Straßenliga", "n": 1, "xp": 500},
+]
+const TASKS_A_DAY := 3
+
 static var prestige := 0
 static var unlock_floor := 1
 static var effect := 0
 static var nade := 0
+static var implant := 0
+static var league := {}  # Auftrag -> geholte Sterne als Bits (1 Sieg, 2 und 4 Zusatzziele)
 static var mastery := {}
 static var challenges := {}
 static var stats := {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "heads": 0, "shots": 0, "hit_shots": 0, "best_wave": 0}
@@ -82,9 +103,15 @@ static func load_all() -> void:
 	prestige = maxi(0, int(c.get_value("profil", "prestige", 0)))
 	unlock_floor = clampi(int(c.get_value("profil", "freigabe_stufe", 1)), 1, 99)
 	effect = clampi(int(c.get_value("profil", "effekt", 0)), 0, EFFECTS.size() - 1)
-	if int(EFFECTS[effect].level) > access_level():
-		effect = 0
 	nade = clampi(int(c.get_value("profil", "granate", 0)), 0, Data.NADES.size() - 1)
+	implant = clampi(int(c.get_value("profil", "implantat", 0)), 0, Data.IMPLANTS.size() - 1)
+	var saved_league: Variant = c.get_value("profil", "liga", {})
+	league = {}
+	if saved_league is Dictionary:
+		for job in League.CONTRACTS:
+			league[job.id] = _int(saved_league.get(job.id, 0)) & 7
+	if not owned(EFFECTS[effect]):
+		effect = 0
 	var saved_mastery: Variant = c.get_value("profil", "waffen_kills", {})
 	mastery = {}
 	if saved_mastery is Dictionary:
@@ -106,6 +133,8 @@ static func save_all() -> void:
 	c.set_value("profil", "freigabe_stufe", unlock_floor)
 	c.set_value("profil", "effekt", effect)
 	c.set_value("profil", "granate", nade)
+	c.set_value("profil", "implantat", implant)
+	c.set_value("profil", "liga", league)
 	c.set_value("profil", "statistik", stats)
 	c.set_value("profil", "aufgaben", challenges)
 	c.set_value("profil", "waffen_kills", mastery)
@@ -121,22 +150,52 @@ static func refresh_challenges() -> void:
 	var week := (local_unix + 259200) / 604800
 	if str(challenges.get("day", "")) != day:
 		challenges["day"] = day
-		challenges["daily_kills"] = 0
-		challenges["daily_paid"] = false
+		challenges["tasks"] = []
+	# Fehlt etwas oder passt es nicht mehr, werden die Aufgaben des Tages neu gezogen
+	var now: Variant = challenges.get("tasks")
+	if not now is Array or now.size() != TASKS_A_DAY or not now.all(func(t: Variant) -> bool: return t is Array and t.size() == 3 and not task(str(t[0])).is_empty()):
+		challenges["tasks"] = tasks_of(day).map(func(id: String) -> Array: return [id, 0, false])
 	if int(challenges.get("week", -1)) != week:
 		challenges["week"] = week
 		challenges["weekly_matches"] = 0
 		challenges["weekly_paid"] = false
 
 
-static func progress_challenges(kills: int) -> Array:
+static func task(id: String) -> Dictionary:
+	for t in TASKS:
+		if t.id == id:
+			return t
+	return {}
+
+
+static func task_text(id: String) -> String:
+	var t := task(id)
+	return str(t.text) % int(t.n)
+
+
+## Die drei Aufgaben eines Tages: überall dieselben, jeden Tag andere
+static func tasks_of(day: String) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("chrome" + day)
+	var left := TASKS.map(func(t: Dictionary) -> String: return t.id)
+	var out := []
+	for i in TASKS_A_DAY:
+		out.append(left.pop_at(rng.randi() % left.size()))
+	return out
+
+
+## done: was im Match geschafft wurde, Aufgabe -> Anzahl
+static func progress_challenges(done: Dictionary) -> Array:
 	refresh_challenges()
-	challenges.daily_kills = int(challenges.daily_kills) + maxi(0, kills)
 	challenges.weekly_matches = int(challenges.weekly_matches) + 1
 	var rewards := []
-	if int(challenges.daily_kills) >= 10 and not bool(challenges.daily_paid):
-		challenges.daily_paid = true
-		rewards.append(["Tagesaufgabe: 10 Eliminierungen", 500])
+	for t: Array in challenges.tasks:
+		var info := task(str(t[0]))
+		var got := maxi(0, int(done.get(t[0], 0)))
+		t[1] = mini(int(info.n), maxi(int(t[1]), got) if info.has("best") else int(t[1]) + got)
+		if int(t[1]) >= int(info.n) and not bool(t[2]):
+			t[2] = true
+			rewards.append(["Tagesaufgabe: " + task_text(str(t[0])), int(info.xp)])
 	if int(challenges.weekly_matches) >= 5 and not bool(challenges.weekly_paid):
 		challenges.weekly_paid = true
 		rewards.append(["Wochenaufgabe: 5 Matches", 1500])
@@ -162,6 +221,20 @@ static func level() -> int:
 
 static func access_level() -> int:
 	return maxi(unlock_floor, level())
+
+
+## Gesammelte Sterne der Straßenliga
+static func stars() -> int:
+	var n := 0
+	for id in league:
+		for bit in [1, 2, 4]:
+			n += int(int(league[id]) & bit > 0)
+	return n
+
+
+## Ob ein Lack, Effekt oder Skin schon verdient ist. gun: für Lacke, die eine Waffe braucht
+static func owned(it: Dictionary, gun := "") -> bool:
+	return int(it.get("level", 1)) <= access_level() and int(it.get("stars", 0)) <= stars() and int(it.get("prestige", 0)) <= prestige and int(it.get("mastery", 0)) <= int(mastery.get(gun, 0))
 
 
 static func advance_prestige() -> bool:
@@ -199,7 +272,7 @@ static func unlocked(before: int, after: int) -> Array[String]:
 		before = maxi(before, unlock_floor)  # Nach einem Prestige ist das meiste längst frei
 	for kind in [["Lack", PAINTS], ["Leuchtfarbe", GLOWS], ["Modul", MODS], ["Sticker", STICKERS]]:
 		for e: Dictionary in kind[1]:
-			if not e.has("mastery") and int(e.level) > before and int(e.level) <= after:
+			if not e.has("mastery") and not e.has("stars") and int(e.level) > before and int(e.level) <= after:
 				out.append("%s: %s" % [kind[0], e.name])
 	return out
 

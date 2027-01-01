@@ -50,6 +50,19 @@ func _start() -> void:
 		await _bots_in_zones()
 		_finish()
 		return
+	if kind.begins_with("liga"):
+		await _bot_in_league(kind.get_slice("-", 1))
+		_finish()
+		return
+	if kind in ["all", "serien"]:
+		var extra: Node = load("res://tests/serien.gd").new()
+		extra.main = main
+		extra.check = _assert
+		add_child(extra)
+		await extra.run()
+		if kind == "serien":
+			_finish()
+			return
 	if kind in ["all", "regeln", "neu"]:
 		var rules: Node = load("res://tests/regeln.gd").new()
 		rules.main = main
@@ -111,6 +124,37 @@ func _bots_everywhere() -> void:
 		await get_tree().process_frame
 
 
+## Ein Bot spielt Aufträge der Straßenliga bis zum Ende (--test=liga-h1). Mit --fixed-fps 60 läuft das im Zeitraffer.
+func _bot_in_league(id: String) -> void:
+	var job := League.find(id)
+	Profile.file = "user://liga_bot.cfg"
+	Profile.league = {}
+	Net.start_league(id)
+	var g: Node3D = main.game
+	var over := [{}]
+	g.ended.connect(func(res: Dictionary) -> void: over[0] = res, CONNECT_ONE_SHOT)
+	var me: Fighter = g.local_fighter
+	me.is_bot = true
+	me.is_local = false
+	var prizes := {}
+	var sec := 0
+	while over[0].is_empty() and sec < int(job.minutes) * 60 + 300:
+		for i in 60:
+			await get_tree().physics_frame
+			if g.streaks:
+				for s: Dictionary in g.streaks.strikes:
+					prizes["orbit"] = true
+				if not g.streaks.drones.is_empty():
+					prizes["drohne"] = true
+				if not g.streaks.scans.is_empty():
+					prizes["scan"] = true
+		sec += 1
+	_assert(not over[0].is_empty(), "%s: Match endet (nach %d s)" % [job.name, sec])
+	for r: Dictionary in over[0].get("rows", []):
+		if int(r.fid) == 0:
+			print("     %s: %s, %d s, %d Kills, %d Tode, beste Serie %d, Welle %d, Belohnungen %s, Zusatz %s" % [job.name, str(over[0].winner), sec, r.kills, r.deaths, r.best, over[0].wave, prizes.keys(), r.extra])
+
+
 ## Bots spielen Domination: Sie müssen Zonen einnehmen, und sie sollen Granaten, Hiebe, Rutschen und Kerne auch benutzen
 func _bots_in_zones() -> void:
 	Net.settings.merge({"mode": "zones", "arena": 2, "bots": 7, "diff": 1, "minutes": 5}, true)
@@ -160,7 +204,7 @@ func _run_unit() -> void:
 	_assert(ReleaseUpdater.API_URL.contains("Strugglechen1337/Chrome-Protocol"), "ReleaseUpdater points to Chrome-Protocol repo")
 
 	# Weapons & Arenas data
-	_assert(Data.WEAPONS.size() == 9, "9 cyberpunk weapons for Gun Game ladder")
+	_assert(Data.WEAPONS.size() == 11, "11 Waffen in der Leiter")
 	_assert(Data.ARENAS.size() == 7, "7 cyberpunk arenas defined")
 
 

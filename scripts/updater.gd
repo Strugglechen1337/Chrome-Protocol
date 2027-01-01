@@ -16,6 +16,7 @@ var waiting := {}
 var loading := {}
 var installing := false
 var searches := 0
+var planned := 0  # wie oft eine neue Suche angesetzt wurde
 var bar: ProgressBar
 var line: Label
 var request: HTTPRequest
@@ -139,7 +140,8 @@ func check(is_manual := true) -> void:
 
 func _search_later() -> void:
 	if searches < SEARCHES and is_inside_tree():
-		get_tree().create_timer(SEARCH_AGAIN).timeout.connect(func():
+		planned += 1
+		get_tree().create_timer(SEARCH_AGAIN * searches).timeout.connect(func():
 			if not is_instance_valid(overlay) and waiting.is_empty():
 				check(false))
 
@@ -148,7 +150,8 @@ func _completed(result: int, code: int, _headers: PackedStringArray, body: Packe
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		if manual:
 			notice("Noch kein Release auf GitHub vorhanden." if code == 404 else "Update-Suche derzeit nicht möglich.")
-		elif result != HTTPRequest.RESULT_SUCCESS:
+		elif code != 404:
+			# Auch eine Absage des Servers (etwa bei zu vielen Anfragen) ist meist nach kurzer Zeit vorbei
 			_search_later()
 		return
 	var release := parse_release(body.get_string_from_utf8())

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 — Straßenliga, Drohnen und schwere Waffen
+
+- **Straßenliga:** 15 Aufträge gegen die KI in drei Vierteln, jeder mit drei Sternen, dazu drei Bosse. Sterne bringen XP, den Kill-Effekt „Kronenregen“, den Lack „Ligagold“ und den Skin „Straßenkönig“.
+- **Serien-Belohnungen:** Drei Abschüsse ohne Tod rufen den Aufklärer, fünf eine Kampfdrohne, acht einen Orbitalschlag. Bots bekommen sie auch.
+- **Zwei neue Waffen:** Donner K50, ein schwerer Revolver, und Goliath G60, ein Maschinengewehr mit 75 Schuss.
+- **Implantate:** Doppelsprung, Reflexe, Adrenalin, Panzerhaut oder Sprengsatz. Wählbar in der Waffenschmiede.
+- **Tagesaufgaben:** Jeden Tag drei neue, zu sehen direkt auf der Startseite.
+- **Update-Suche:** Lehnt der Server eine Anfrage ab, versucht es das Spiel später von selbst noch einmal.
+- **Hinweis:** Alle in der Lobby brauchen Version 0.8.0.
+
 ## 0.7.0 — Volle Bewegung, Granaten, Domination
 
 - **Rutschen, ducken, hochziehen:** Aus dem Lauf wird eine schnelle Rutsche, unter der viele Schüsse durchgehen. An Containern und Kanten zieht sich dein Runner selbst hoch.

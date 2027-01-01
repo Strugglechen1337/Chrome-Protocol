@@ -152,12 +152,13 @@ func _load() -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_graphics()
 	Profile.load_all()
-	if int(Data.SKINS[Net.me.skin].get("prestige", 0)) > Profile.prestige:
+	if not Profile.owned(Data.SKINS[Net.me.skin]):
 		Net.me.skin = 0
 	Net.me.guns = Profile.loadout
 	Net.me.stickers = Profile.stickers
 	Net.me.effect = Profile.effect
 	Net.me.nade = Profile.nade
+	Net.me.implant = Profile.implant
 
 
 ## Fortschritt, Waffen und Sticker sichern und Mitspielern zeigen
@@ -167,6 +168,7 @@ func _store() -> void:
 	Net.me.stickers = Profile.stickers
 	Net.me.effect = Profile.effect
 	Net.me.nade = Profile.nade
+	Net.me.implant = Profile.implant
 	Net.changed_me()
 
 
@@ -504,7 +506,7 @@ func _skin_card(right: float) -> void:
 	var flip := func(by: int) -> void:
 		for _i in Data.SKINS.size():
 			Net.me.skin = posmod(Net.me.skin + by, Data.SKINS.size())
-			if int(Data.SKINS[Net.me.skin].get("prestige", 0)) <= Profile.prestige:
+			if Profile.owned(Data.SKINS[Net.me.skin]):
 				break
 		refresh.call()
 		_show_model()
@@ -639,8 +641,9 @@ func _home() -> void:
 	var first: Button = null
 	for e: Array in [
 			["SPIELEN", _solo, "Gegen die KI, sofort loslegen"],
+			["STRASSENLIGA", _league, "Aufträge mit Sternen, Bossen und Belohnungen"],
 			["MIT FREUNDEN", _network, "Zusammen im WLAN oder übers Internet"],
-			["WAFFENSCHMIEDE", _forge, "Waffen anpassen und lackieren"],
+			["WAFFENSCHMIEDE", _forge, "Waffen, Granate und Implantat"],
 			["STICKER", _stickers, "Deinen Runner bekleben"],
 			["STATISTIK", _statistics, "Werte, Aufgaben und Kill-Effekte"],
 			["EINSTELLUNGEN", _options, "Anzeige, Steuerung, Ton und Updates"],
@@ -654,6 +657,7 @@ func _home() -> void:
 			first = b
 	box.add_child(about)
 	_player_card()
+	_tasks_card()
 	var version := Ui.label("Version %s" % ReleaseUpdater.version(), 13, Ui.MUTED)
 	version.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	version.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -691,6 +695,44 @@ func _player_card() -> void:
 	_level_bar(box)
 
 
+## Aufgaben des Tages neben der Skinkarte
+func _tasks_card() -> void:
+	Profile.refresh_challenges()
+	var p := PanelContainer.new()
+	p.name = "Aufgaben"
+	p.add_theme_stylebox_override("panel", Ui.plate(Color(0.03, 0.06, 0.11, 0.78), Ui.CYAN))
+	# Zwischen Menü und Skinkarte, damit der Runner frei steht
+	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -424 - Ui.notch(screen).y
+	p.offset_bottom = -20
+	screen.add_child(p)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 306
+	box.add_theme_constant_override("separation", 3)
+	p.add_child(box)
+	box.add_child(Ui.label("HEUTE", 13, Ui.MUTED))
+	_task_rows(box, 13)
+
+
+func _task_rows(box: Container, sz: int) -> void:
+	for t: Array in Profile.challenges.tasks:
+		var info := Profile.task(str(t[0]))
+		_task_row(box, Profile.task_text(str(t[0])), int(t[1]), int(info.n), int(info.xp), bool(t[2]), sz)
+
+
+func _task_row(box: Container, text: String, now: int, goal: int, xp: int, done: bool, sz: int) -> void:
+	var row := HBoxContainer.new()
+	var a := Ui.label(text, sz, Ui.GREEN if done else Ui.TEXT)
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	a.clip_text = true
+	a.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(a)
+	row.add_child(Ui.label("geschafft" if done else "%d/%d  ·  +%d XP" % [now, goal, xp], sz - 1, Ui.GREEN if done else Ui.AMBER))
+	box.add_child(row)
+
+
 func _statistics() -> void:
 	var box := _page(540, true)
 	_head(box, "STATISTIK", 40)
@@ -721,18 +763,18 @@ func _statistics() -> void:
 	box.add_child(grid)
 	box.add_child(Ui.label("Lieblingswaffe:  " + favorite, 17, Ui.AMBER))
 	box.add_child(Ui.neon_bar(Ui.CYAN, 1.0))
-	for task: Array in [["Heute: 10 Eliminierungen", int(Profile.challenges.daily_kills), 10, 500], ["Diese Woche: 5 Matches", int(Profile.challenges.weekly_matches), 5, 1500]]:
-		var done: bool = task[1] >= task[2]
-		box.add_child(Ui.label("%s   %s" % [task[0], "✓ geschafft" if done else "%d/%d  ·  +%d XP" % [task[1], task[2], task[3]]], 16, Ui.GREEN if done else Ui.CYAN))
+	box.add_child(Ui.label("AUFGABEN", 14, Ui.MUTED))
+	_task_rows(box, 16)
+	_task_row(box, "Diese Woche: 5 Matches", mini(5, int(Profile.challenges.weekly_matches)), 5, 1500, bool(Profile.challenges.weekly_paid), 16)
 	var effects: Array[OptionButton] = []
-	effects.append(_option(box, "Kill-Effekt", Profile.EFFECTS.map(func(e: Dictionary) -> String: return str(e.name) if int(e.level) <= Profile.access_level() else "%s (ab Stufe %d)" % [e.name, e.level]), Profile.effect, func(i: int) -> void:
-		if int(Profile.EFFECTS[i].level) <= Profile.access_level():
+	effects.append(_option(box, "Kill-Effekt", Profile.EFFECTS.map(func(e: Dictionary) -> String: return str(e.name) if Profile.owned(e) else ("%s (ab %d Ligasternen)" % [e.name, e.stars] if e.has("stars") else "%s (ab Stufe %d)" % [e.name, e.level])), Profile.effect, func(i: int) -> void:
+		if Profile.owned(Profile.EFFECTS[i]):
 			Profile.effect = i
 			_store()
 		else:
 			effects[0].select(Profile.effect)))
 	for i in Profile.EFFECTS.size():
-		effects[0].set_item_disabled(i, int(Profile.EFFECTS[i].level) > Profile.access_level())
+		effects[0].set_item_disabled(i, not Profile.owned(Profile.EFFECTS[i]))
 	if Profile.level() >= 20:
 		var note := Ui.label("Prestige: Die Stufe beginnt wieder bei 1, alles Freigeschaltete bleibt. Dafür gibt es einen besonderen Skin.", 14, Ui.MUTED)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -823,6 +865,145 @@ func _solo() -> void:
 	box.add_child(b)
 	box.add_child(Ui.button("Zurück", _home))
 	b.grab_focus.call_deferred()
+
+
+## Straßenliga: ein Viertel je Seite, rechts die Einzelheiten zum gewählten Auftrag
+func _league(chapter := -1, chosen := "") -> void:
+	var first := League.next()
+	if chosen.is_empty():
+		chosen = first.id
+	if chapter < 0:
+		chapter = int(League.find(chosen).chapter)
+	var part: Dictionary = League.CHAPTERS[chapter]
+	var box := _page(500, false, [["A", "Starten"], ["B", "Zurück"], ["LB/RB", "Viertel"]])
+	box.add_theme_constant_override("separation", 7)
+	page_back = _home
+	_head(box, "STRASSENLIGA", 36)
+	var all := Profile.stars()
+	var full := League.CONTRACTS.size() * 3
+	var sum := HBoxContainer.new()
+	var got := Ui.label("%d / %d Sterne" % [all, full], 20, Ui.AMBER)
+	got.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum.add_child(got)
+	var to_come := League.prizes().filter(func(p: Array) -> bool: return int(p[0]) > all)
+	sum.add_child(Ui.label("Alle Belohnungen geholt" if to_come.is_empty() else "%s ab %d" % [to_come[0][1], to_come[0][0]], 14, Ui.MUTED))
+	box.add_child(sum)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.max_value = full
+	bar.value = all
+	bar.custom_minimum_size.y = 8
+	bar.add_theme_stylebox_override("fill", Ui.box_style(Ui.AMBER, Color("ffe0a0"), 0, 3, 1))
+	box.add_child(bar)
+
+	var turn_page := func(by: int) -> void:
+		var to := posmod(chapter + by, League.CHAPTERS.size())
+		_league(to, League.of_chapter(to)[0].id)
+	flip_skin = turn_page
+	var row := HBoxContainer.new()
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 0)
+	var free := League.chapter_open(chapter)
+	for l: Array in [[str(part.name).to_upper(), 24, part.color], [part.text if free else "Öffnet sich mit %d Sternen" % int(part.need), 14, Ui.MUTED]]:
+		var t := Ui.label(l[0], l[1], l[2])
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mid.add_child(t)
+	row.add_child(Ui.button("◀", turn_page.bind(-1), 52))
+	row.add_child(mid)
+	row.add_child(Ui.button("▶", turn_page.bind(1), 52))
+	box.add_child(row)
+
+	var card := VBoxContainer.new()
+	var target: Button = null
+	for job: Dictionary in League.of_chapter(chapter):
+		var b := Ui.button("", func() -> void:
+			if League.open(job):
+				Net.start_league(job.id)
+			else:
+				Sfx.ui("ui_tick")
+				_league_card(card, job))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text = ("BOSS  ·  " if job.has("boss") else "") + str(job.name)
+		b.custom_minimum_size.y = 52
+		b.modulate = Color.WHITE if League.open(job) else Color(1, 1, 1, 0.5)
+		var line := StarLine.new()
+		line.bits = League.bits(job.id)
+		line.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		line.offset_left = -106
+		line.offset_right = -18
+		line.offset_top = -14
+		line.offset_bottom = 14
+		b.add_child(line)
+		b.focus_entered.connect(_league_card.bind(card, job))
+		b.mouse_entered.connect(_league_card.bind(card, job))
+		box.add_child(b)
+		if target == null or job.id == chosen:
+			target = b
+	box.add_child(Ui.button("Zurück", _home))
+
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.plate(Color(0.03, 0.06, 0.11, 0.88), part.color))
+	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -24 - Ui.notch(screen).y
+	p.offset_bottom = -20
+	screen.add_child(p)
+	card.custom_minimum_size.x = 400
+	card.add_theme_constant_override("separation", 5)
+	p.add_child(card)
+	target.grab_focus.call_deferred()
+
+
+func _league_card(card: VBoxContainer, job: Dictionary) -> void:
+	if not is_instance_valid(card):
+		return
+	for c in card.get_children():
+		card.remove_child(c)
+		c.queue_free()
+	card.add_child(Ui.label(str(job.name).to_upper(), 24, Ui.TEXT))
+	card.add_child(Ui.label("%s  ·  %s  ·  %s" % [Data.MODES[job.mode], Data.ARENAS[int(job.arena)].name, ["Leicht", "Mittel", "Schwer"][int(job.diff)]], 15, League.CHAPTERS[int(job.chapter)].color))
+	var text := Ui.label(job.text, 15, Ui.MUTED)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.y = 44
+	card.add_child(text)
+	_league_goals(card, job, League.bits(job.id))
+	if not League.open(job):
+		card.add_child(Ui.label("Öffnet sich mit %d Sternen" % int(League.CHAPTERS[int(job.chapter)].need) if not League.chapter_open(int(job.chapter)) else "Gewinne erst drei andere Aufträge in diesem Viertel", 15, Ui.MAGENTA))
+	# Bosse zeigen sich auf der Bühne, sonst steht dort der eigene Runner
+	if is_instance_valid(stage):
+		var skin: int = job.boss.skin if job.has("boss") else int(Net.me.skin)
+		if not is_instance_valid(model) or int(model.get_meta("skin", -1)) != skin:
+			_show_model()
+			if job.has("boss"):
+				model.queue_free()
+				model = Runner.create(skin)
+				model.hold(Data.weapon("mg"))
+				model.tint(skin, Ui.MAGENTA)
+				model.position = Vector3(0.75, 0.0, 0.0)
+				model.rotation.y = turn
+				stage.add_child(model)
+			model.set_meta("skin", skin)
+
+
+## Die drei Ziele eines Auftrags, geholte leuchten
+func _league_goals(box: Container, job: Dictionary, got: int, fresh := 0) -> void:
+	var texts := [League.win_text(job), League.goal_text(job.goals[0]), League.goal_text(job.goals[1])]
+	for i in 3:
+		var bit := 1 << i
+		var row := HBoxContainer.new()
+		var star := StarLine.new()
+		star.count = 1
+		star.bits = 1 if got & bit else 0
+		star.custom_minimum_size = Vector2(26, 24)
+		row.add_child(star)
+		var l := Ui.label(texts[i], 16, Ui.AMBER if got & bit else Ui.TEXT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		if fresh & bit:
+			row.add_child(Ui.label("NEU  +%d XP" % League.STAR_XP, 15, Ui.GREEN))
+		box.add_child(row)
 
 
 func _network() -> void:
@@ -1424,15 +1605,31 @@ func _ended(res: Dictionary) -> void:
 	var won := not me_row.is_empty() and _won(res, me_row)
 	if not me_row.is_empty() and mode != "survival":
 		Sfx.say((["VICTORY", "FLAWLESS"] if int(me_row.get("deaths", 1)) == 0 else ["VICTORY"]) if won else ["DEFEAT"])
-	_head(box, "WELLE %d ERREICHT" % int(res.wave) if mode == "survival" else ("SIEG!" if won else "MATCH BEENDET"), 40)
+	var job := League.find(str(res.get("league", "")))
+	_head(box, ("AUFTRAG ERFÜLLT" if won else "AUFTRAG GESCHEITERT") if not job.is_empty() else "WELLE %d ERREICHT" % int(res.wave) if mode == "survival" else ("SIEG!" if won else "MATCH BEENDET"), 40 if job.is_empty() else 34)
 	var headline := "%s  ·  UNENTSCHIEDEN" % m_str if int(res.get("winner_fid", -1)) < 0 else "%s  ·  %s GEWINNT" % [m_str, str(res.winner).to_upper()]
 	if mode == "survival":
 		headline = "SURVIVAL  ·  " + ("NEUER REKORD!" if not me_row.is_empty() and int(res.wave) > int(Profile.stats.best_wave) else "BESTE WELLE: %d" % int(Profile.stats.best_wave))
 	elif mode == "infection" and int(res.get("winner_fid", -1)) >= 0:
 		headline = "%s  ·  DIE %s GEWINNEN" % [m_str, str(res.winner).to_upper()]
+	if not job.is_empty():
+		headline = "%s  ·  %s" % [League.CHAPTERS[int(job.chapter)].name, job.name]
 	box.add_child(Ui.label(headline, 22, Ui.MAGENTA))
 	box.add_child(Ui.neon_bar(Ui.MAGENTA, 2.0))
 	_mvp(res)
+	var bonus := []
+	if not job.is_empty():
+		var before_stars := Profile.stars()
+		var earned := League.judge(job, me_row, won)
+		var fresh := earned & ~League.bits(job.id)
+		var n := League.award(job.id, earned)
+		_league_goals(box, job, League.bits(job.id), fresh)
+		if n > 0:
+			bonus.append(["%d Ligastern%s" % [n, "" if n == 1 else "e"], n * League.STAR_XP])
+		for prize: Array in League.prizes():
+			if int(prize[0]) > before_stars and int(prize[0]) <= Profile.stars():
+				box.add_child(Ui.label("FREIGESCHALTET: %s" % prize[1], 17, Ui.GREEN))
+		box.add_child(Ui.neon_bar(Color(Ui.AMBER, 0.5), 1.0))
 	for i in res.rows.size():
 		var r: Dictionary = res.rows[i]
 		var extra := ""
@@ -1446,7 +1643,7 @@ func _ended(res: Dictionary) -> void:
 			col = Ui.CYAN if int(r.team) == 0 else Ui.MAGENTA
 		box.add_child(Ui.label("%d.  %s  —  %s%d Kills / %d Tode" % [i + 1, r.name, extra, r.kills, r.deaths], 17, Ui.AMBER if int(r.fid) == mine else col))
 	if not me_row.is_empty():
-		_earn(box, me_row, won, int(res.wave) if mode == "survival" else 0)
+		_earn(box, me_row, won, int(res.wave) if mode == "survival" else 0, bonus)
 	if Net.online:
 		vote_box = VBoxContainer.new()
 		box.add_child(vote_box)
@@ -1454,9 +1651,13 @@ func _ended(res: Dictionary) -> void:
 	var first_btn: Button
 	if Net.online:
 		first_btn = Ui.button("Zurück zur Lobby", _lobby)
+	elif not job.is_empty():
+		first_btn = Ui.button("Weiter in der Straßenliga" if won else "Noch einmal versuchen", _league if won else Net.start_league.bind(job.id), 0, true)
 	else:
 		first_btn = Ui.button("Nochmal spielen", Net.start_match, 0, true)
 	box.add_child(first_btn)
+	if not job.is_empty():
+		box.add_child(Ui.button("Auftrag wiederholen" if won else "Zurück zur Straßenliga", Net.start_league.bind(job.id) if won else _league.bind(-1, job.id)))
 	if not Net.online:
 		box.add_child(Ui.button("Hauptmenü", _home))
 	# Wer beim Abpfiff noch auf den Tasten ist, soll nicht versehentlich die Abstimmung verlassen
@@ -1563,7 +1764,7 @@ func _host_moved(ready_now: bool) -> void:
 
 
 ## Verdiente XP zeigen, Balken füllen und Freischaltungen nennen
-func _earn(after: Container, row: Dictionary, won: bool, wave := 0) -> void:
+func _earn(after: Container, row: Dictionary, won: bool, wave := 0, bonus := []) -> void:
 	var before := Profile.level()
 	var start := Profile.progress()
 	Profile.stats.matches += 1
@@ -1581,7 +1782,12 @@ func _earn(after: Container, row: Dictionary, won: bool, wave := 0) -> void:
 	if wave > 0:
 		got.append(["Welle %d" % wave, wave * 60])
 		Profile.stats.best_wave = maxi(int(Profile.stats.best_wave), wave)
-	got.append_array(Profile.progress_challenges(int(row.kills)))
+	got.append_array(bonus)
+	var done := League.tally(row)
+	done.matches = 1
+	done.wins = int(won)
+	done.stars = int(bonus[0][1]) / League.STAR_XP if not bonus.is_empty() else 0
+	got.append_array(Profile.progress_challenges(done))
 	Profile.xp += Profile.total(got)
 	_store()
 	# Erst nach der Rangliste anhängen

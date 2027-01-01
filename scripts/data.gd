@@ -39,6 +39,27 @@ const CORES: Array[Dictionary] = [
 ]
 
 
+## Implantat: eines davon trägt jeder Runner, gewählt in der Waffenschmiede
+const IMPLANTS: Array[Dictionary] = [
+	{"id": "sprung", "name": "Doppelsprung", "text": "In der Luft ein zweites Mal springen"},
+	{"id": "reflex", "name": "Reflexe", "text": "Lädt, zieht und zielt deutlich schneller"},
+	{"id": "adrenalin", "name": "Adrenalin", "text": "Jeder Abschuss heilt 35 HP"},
+	{"id": "panzer", "name": "Panzerhaut", "text": "Der Schild lädt früher und schneller nach"},
+	{"id": "spreng", "name": "Sprengsatz", "text": "Drei Granaten statt zwei, eigene Explosionen schaden kaum"},
+]
+## Belohnungen für Abschüsse in Folge. Nach acht beginnt die Reihe von vorn.
+const STREAKS: Array[Dictionary] = [
+	{"at": 3, "id": "scan", "name": "Aufklärer", "text": "ALLE GEGNER SIND MARKIERT", "color": Color("ffb833")},
+	{"at": 5, "id": "drohne", "name": "Kampfdrohne", "text": "SIE FOLGT DIR UND SCHIESST MIT", "color": Color("5ff0ff")},
+	{"at": 8, "id": "orbit", "name": "Orbitalschlag", "text": "DREI STRAHLEN SUCHEN SICH IHR ZIEL", "color": Color("ff3a5c")},
+]
+const STREAK_ROUND := 8
+
+
+static func has_streaks(mode: String) -> bool:
+	return mode in ["dm", "team", "zones", "hill", "survival"]
+
+
 static func has_nades(mode: String) -> bool:
 	return mode in ["dm", "team", "zones", "hill", "infection", "survival", "range"]
 
@@ -53,9 +74,9 @@ static func free_arms(mode: String) -> bool:
 	return mode in ["dm", "oneshot", "team", "zones", "hill", "infection", "survival"]
 
 
-## Bots tragen nur Skins, die jeder hat; Prestige bleibt verdient
+## Bots tragen nur Skins, die jeder hat; Prestige und Liga bleiben verdient
 static func bot_skin() -> int:
-	var free := range(SKINS.size()).filter(func(i: int) -> bool: return not SKINS[i].has("prestige"))
+	var free := range(SKINS.size()).filter(func(i: int) -> bool: return not SKINS[i].has("prestige") and not SKINS[i].has("stars"))
 	return free.pick_random()
 
 
@@ -149,9 +170,10 @@ const SKINS: Array[Dictionary] = [
 	{"name": "Ultraviolet", "crew": "Syndikat", "body": Color("181430"), "armor": Color("2f2559"), "visor": Color("a855ff"), "trim": Color("00f0ff")},
 	{"name": "Prestige Chrome", "crew": "Prestige 1", "prestige": 1, "body": Color("252c34"), "armor": Color("d5e0ec"), "visor": Color("60f5ff"), "trim": Color("f9ffff")},
 	{"name": "Prestige Nova", "crew": "Prestige 2", "prestige": 2, "body": Color("2b1820"), "armor": Color("a97521"), "visor": Color("ffed85"), "trim": Color("ffab2e")},
+	{"name": "Straßenkönig", "crew": "Straßenliga", "stars": 30, "body": Color("141216"), "armor": Color("2a2228"), "visor": Color("ff4a1c"), "trim": Color("ffb02e")},
 ]
 
-## 9 Cyberpunk-Waffen: dienen gleichzeitig als komplette 9-Stufen-Leiter für Gun Game
+## Cyberpunk-Waffen: dienen gleichzeitig als komplette Leiter für Gun Game (die Klinge bleibt am Ende)
 ## und als auswählbares/aufsammelbares Arsenal im Deathmatch.
 const WEAPONS: Array[Dictionary] = [
 	{
@@ -268,6 +290,53 @@ const WEAPONS: Array[Dictionary] = [
 		"sfx": "plasma",
 		"dm_start": true,
 		"shape": "plasma",
+	},
+	{
+		"id": "revolver",
+		"name": "Donner K50",
+		"type": "Schwerer Revolver",
+		"damage": 58.0,
+		"fire_rate": 0.46,
+		"auto": false,
+		"mag": 6,
+		"reload": 1.9,
+		"pellets": 1,
+		"spread": 0.014,
+		"ads_spread": 0.002,
+		"range": 120.0,
+		"projectile": "",
+		"speed": 0.0,
+		"splash": 0.0,
+		"recoil": 0.1,
+		"climb": 2.7,
+		"color": Color("ffd98a"),
+		"sfx": "revolver",
+		"dm_start": true,
+		"shape": "revolver",
+	},
+	{
+		"id": "mg",
+		"name": "Goliath G60",
+		"type": "Maschinengewehr",
+		"damage": 20.0,
+		"fire_rate": 0.1,
+		"auto": true,
+		"mag": 75,
+		"reload": 3.3,
+		"pellets": 1,
+		"spread": 0.042,
+		"ads_spread": 0.013,
+		"range": 110.0,
+		"projectile": "",
+		"speed": 0.0,
+		"splash": 0.0,
+		"recoil": 0.028,
+		"climb": 0.36,
+		"pace": 0.86,
+		"color": Color("b6ff3a"),
+		"sfx": "mg",
+		"dm_start": true,
+		"shape": "mg",
 	},
 	{
 		"id": "sniper",

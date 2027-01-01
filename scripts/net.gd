@@ -550,7 +550,7 @@ func _late_side(entry: Dictionary) -> void:
 
 
 ## Solo-Schießstand direkt aus der Waffenschmiede oder den Einstellungen (alle Waffen, 4 friedliche Ziel-Bots).
-func start_range(start_weapon := 3, arena_i := 0) -> void:
+func start_range(start_weapon := 3, arena_i := 0, training := false) -> void:
 	var mine := _entry(0, my_id(), _clean(me))
 	mine["start_weapon"] = clampi(start_weapon, 0, Data.WEAPONS.size() - 1)
 	var roster: Array[Dictionary] = [mine]
@@ -567,6 +567,7 @@ func start_range(start_weapon := 3, arena_i := 0) -> void:
 	var cfg := {
 		"arena": clampi(arena_i, 0, Data.ARENAS.size() - 1),
 		"mode": "range",
+		"training": training,
 		"diff": 0,
 		"minutes": 99,
 		"kill_limit": 999,

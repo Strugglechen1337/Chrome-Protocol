@@ -32,6 +32,8 @@ func run() -> void:
 	await _implants()
 	await _guns()
 	await _league()
+	await _boss()
+	await _course()
 	_tasks()
 	await _updates()
 
@@ -228,7 +230,7 @@ func _league() -> void:
 	Net.start_league("h4")
 	await frames(3)
 	g = main.game
-	g.survival_wave = 4
+	g.survival_wave = g.wave_goal
 	for f: Fighter in g.fighters:
 		if f.team == 1:
 			f.is_bot = false
@@ -282,3 +284,106 @@ func _updates() -> void:
 		u._completed(HTTPRequest.RESULT_SUCCESS, code, PackedStringArray(), PackedByteArray())
 		check.call(u.planned == later[0] + int(code != 404), "Update-Suche: Antwort %d %s" % [code, "gilt" if code == 404 else "wird später wiederholt"])
 	u.queue_free()
+
+
+func _boss() -> void:
+	for job in League.CONTRACTS:
+		if job.has("boss"):
+			check.call(BossMoves.MOVES.has(job.boss.move), "%s hat eine eigene Attacke" % job.boss.name)
+	Net.start_league("h5")
+	await frames(3)
+	var g: Node3D = main.game
+	for f: Fighter in g.fighters:
+		f.is_bot = false
+		f.implant = 1
+	var me: Fighter = g.local_fighter
+	me.is_local = false
+	var boss: Fighter = g.fighters.filter(func(f: Fighter) -> bool: return f.boss)[0]
+	for f: Fighter in g.fighters:
+		if f != me and f != boss:
+			f.alive = false
+			f.respawn_t = 99.0
+	var start: Dictionary = g.arena.spawns[0]
+	var wave := func(jump: bool) -> float:
+		boss.spawn_at(start.pos, start.yaw)
+		me.spawn_at(start.pos + Vector3(-sin(start.yaw), 0, -cos(start.yaw)) * 5.0, 0.0)
+		await frames(20)
+		boss._target = me
+		var at: PackedVector3Array = g.boss_moves._aim(boss, "welle", me, false)
+		g.boss_moves._send(boss, "welle", at)
+		for i in 110:
+			if jump and not g.boss_moves._waves.is_empty() and float(g.boss_moves._waves[-1].t) < 0.3 and me.is_on_floor():
+				me.velocity.y = 8.6
+				me.global_position.y += 0.05
+			await frames(1)
+		return 150.0 - me.hp - me.shield
+	var hurt: float = await wave.call(false)
+	check.call(hurt > 30.0 and me.alive, "Die Bodenwelle trifft, tötet aber nicht sofort (%.0f)" % hurt)
+	hurt = await wave.call(true)
+	check.call(hurt < 50.0, "Wer springt, entgeht der letzten Welle (%.0f)" % hurt)
+	# Wut bei halbem Leben, genau einmal
+	boss.spawn_at(start.pos, start.yaw)
+	boss.hp = 220.0
+	await frames(2)
+	boss.shield = 0.0
+	boss.hp = 100.0
+	await frames(2)
+	check.call(g.boss_moves._state[boss.fid].rage and boss.shield > 40.0, "Bei halbem Leben dreht der Boss auf")
+	boss.shield = 0.0
+	await frames(5)
+	check.call(boss.shield < 10.0, "Den Schild gibt es dabei nur einmal")
+	# Blink landet auf begehbarem Boden in der Nähe
+	while not g.arena.nav_ready:
+		if g.arena._goals.is_empty():
+			g.arena._start_nav(g.get_world_3d().direct_space_state)
+		await frames(5)
+	me.spawn_at(start.pos, start.yaw)
+	await frames(3)
+	var spot: PackedVector3Array = g.boss_moves._aim(boss, "blink", me, false)
+	check.call(spot.size() == 2 and spot[1].distance_to(me.global_position) < 13.5 and spot[1].distance_to(me.global_position) > 4.5, "Blink endet neben dem Ziel, nicht auf ihm")
+	g.leave_match()
+
+
+func _course() -> void:
+	var old := [Profile.trained, Profile.xp, Profile.file]
+	Profile.file = "user://kurs_test.cfg"
+	Profile.trained = false
+	main.start_range(3, "solo", true)
+	await frames(5)
+	var g: Node3D = main.game
+	var t: Training = g.training
+	var me: Fighter = g.local_fighter
+	check.call(t != null and t.step_info().id == "move", "Grundkurs beginnt mit dem Laufen")
+	t.hit("Test", false, true)
+	check.call(t.at == 0, "Spätere Griffe zählen noch nicht")
+	var before := Profile.xp
+	for i in Training.STEPS.size():
+		for k in int(t.step_info().n):
+			match str(t.step_info().id):
+				"kill": t.hit("Helix-AR", false, true)
+				"ads": t.hit("Helix-AR", true, false)
+				"melee": t.hit("Nahkampf", false, false)
+				"reload":
+					me.ammo[me.weapon_idx] = 1
+					me.start_reload()
+				"swap": me.cycle_weapon(1)
+				"nade": g._throw(me)
+				"slide": me.slide_t = 0.3
+				"dash": me.dash_cd = 0.5
+				"jump":
+					me.velocity.y = 8.0
+					me.global_position.y += 0.3
+				"move":
+					for m in 9:
+						me.global_position.x += 0.9
+						await frames(1)
+			await frames(90 if t.at == 5 else 4)
+		if t.at != i + 1:
+			check.call(false, "Grundkurs: Griff %s zählt" % Training.STEPS[i].id)
+			break
+	check.call(t.finished and Profile.trained and Profile.xp == before + Training.XP, "Grundkurs bringt einmal %d XP" % Training.XP)
+	g.leave_match()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.file))
+	Profile.trained = old[0]
+	Profile.xp = old[1]
+	Profile.file = old[2]

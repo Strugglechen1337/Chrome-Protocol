@@ -25,7 +25,8 @@ Bis zu acht Runner, sieben Arenen, acht Spielmodi, elf Waffen. Allein gegen Bots
 
 ## Was dich erwartet
 
-- **Straßenliga:** 15 Aufträge in drei Vierteln, jeder mit drei Sternen. Am Ende jedes Viertels wartet ein Boss.
+- **Straßenliga:** 15 Aufträge in drei Vierteln, jeder mit drei Sternen. Am Ende jedes Viertels wartet ein Boss mit eigener Attacke.
+- **Grundkurs:** Zehn Griffe zum Mitmachen, vom Laufen bis zur Granate, mit den passenden Tasten für Controller, Tastatur oder Touch.
 - **Serien-Belohnungen:** Drei, fünf und acht Abschüsse ohne Tod bringen Aufklärer, Kampfdrohne und Orbitalschlag.
 - **Implantate:** Doppelsprung, Reflexe, Adrenalin, Panzerhaut oder Sprengsatz, eines davon trägst du im Match.
 - **Wuchtige Waffen:** Harter, sauberer Rückstoß, Trefferkreuz, Schadenszahlen, Funken und Hülsen. Mit Controller spürst du jeden Schuss.
@@ -49,6 +50,18 @@ Bis zu acht Runner, sieben Arenen, acht Spielmodi, elf Waffen. Allein gegen Bots
 <p align="center"><img src="docs/liga.jpg" alt="Straßenliga mit Aufträgen, Sternen und dem ersten Boss" width="85%"></p>
 
 Allein gegen die KI, vom Hafenviertel bis zur Konzernhöhe. Ein Stern für den Sieg, zwei für Zusatzziele wie „höchstens 4 Tode“ oder „5 Abschüsse mit dem Revolver“. Sterne öffnen das nächste Viertel und bringen einen Kill-Effekt, einen Lack und einen Skin, die es nur hier gibt.
+
+| Boss | Attacke | So entkommst du |
+|---|---|---|
+| **Kranführer** | Bodenwelle läuft auf dich zu | Im richtigen Moment springen |
+| **Lady Chrom** | Blink, taucht plötzlich neben dir auf | Umdrehen, sie braucht einen Atemzug zum Zielen |
+| **Direktor Null** | Ruft Strahlen auf deinen Standort | Raus aus dem roten Ring |
+
+| | |
+|:---:|:---:|
+| ![Bodenwelle](docs/bodenwelle.jpg)<br>**Bodenwelle**<br>Die Ringe laufen auf dich zu, im richtigen Moment springst du darüber | ![Grundkurs](docs/grundkurs.jpg)<br>**Grundkurs**<br>Zehn Griffe zum Mitmachen, unter „Spielen“ |
+
+Bei halbem Leben dreht jeder Boss auf: Der Schild ist wieder voll, die Attacken kommen schneller. Auch die Bosse im Survival beherrschen Welle und Strahl.
 
 ## Serien-Belohnungen
 

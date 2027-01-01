@@ -933,3 +933,47 @@ func arsenal() -> void:
 		main.screen.visible = false
 		await get_tree().create_timer(0.5).timeout
 		await snap("arsenal_%02d" % i)
+
+
+## Attacken der Bosse und der Grundkurs
+func bosse() -> void:
+	for id: String in ["k5", "n5"]:
+		Net.start_league(id)
+		await frames(5)
+		var g: Node3D = main.game
+		for f: Fighter in g.fighters:
+			f.is_bot = false
+		var me: Fighter = g.local_fighter
+		var boss: Fighter = g.fighters.filter(func(f: Fighter) -> bool: return f.boss)[0]
+		var s: Dictionary = g.arena.spawns[0]
+		me.spawn_at(s.pos, s.yaw)
+		if id == "k5":
+			s = {"pos": Vector3(-22, 0.05, 20), "yaw": 0.0}
+			me.spawn_at(s.pos, s.yaw)
+		boss.spawn_at(s.pos + Vector3(-sin(s.yaw), 0, -cos(s.yaw)) * 12.0, s.yaw + PI)
+		await frames(40)
+		if id == "k5":
+			g.boss_moves._send(boss, "welle", g.boss_moves._aim(boss, "welle", me, false))
+			await frames(30)
+			for i in 8:
+				await frames(6)
+				await snap("boss_welle_%d" % i)
+		else:
+			g.boss_moves.show_move(boss, "blink", PackedVector3Array([boss.global_position, boss.global_position]))
+			await frames(4)
+			await snap("boss_blink")
+		g.boss_moves.show_move(boss, "wut", PackedVector3Array())
+		await frames(8)
+		await snap("boss_wut_" + id)
+		g.leave_match()
+	main.start_range(3, "solo", true)
+	await frames(60)
+	await snap("boss_kurs")
+	main.game.training.at = 6
+	main.game.training.flash = 0.5
+	await frames(3)
+	await snap("boss_kurs_6")
+	main.game.leave_match()
+	main._solo()
+	await frames(20)
+	await snap("boss_solo")

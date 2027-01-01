@@ -51,7 +51,7 @@ func _start() -> void:
 		_finish()
 		return
 	if kind.begins_with("liga"):
-		await _bot_in_league(kind.get_slice("-", 1))
+		await _bot_in_league(kind.get_slice("-", 1), maxi(1, int(kind.get_slice("-", 2))), kind.get_slice_count("-") > 3)
 		_finish()
 		return
 	if kind in ["all", "serien"]:
@@ -125,7 +125,18 @@ func _bots_everywhere() -> void:
 
 
 ## Ein Bot spielt Aufträge der Straßenliga bis zum Ende (--test=liga-h1). Mit --fixed-fps 60 läuft das im Zeitraffer.
-func _bot_in_league(id: String) -> void:
+## liga-h1-5-gut: fünf Matches, und der Bot spielt eine Stufe besser als seine Gegner (so etwa ein geübter Mensch).
+func _bot_in_league(id: String, rounds := 1, good := false) -> void:
+	var wins := 0
+	var stars := 0
+	for i in rounds:
+		var got: int = await _league_match(id, good)
+		wins += got & 1
+		stars += [0, 1, 1, 2, 1, 2, 2, 3][got]
+	print("     ERGEBNIS %s %s: %d von %d gewonnen, %.1f Sterne im Schnitt" % [id, League.find(id).name, wins, rounds, float(stars) / rounds])
+
+
+func _league_match(id: String, good: bool) -> int:
 	var job := League.find(id)
 	Profile.file = "user://liga_bot.cfg"
 	Profile.league = {}
@@ -136,6 +147,9 @@ func _bot_in_league(id: String) -> void:
 	var me: Fighter = g.local_fighter
 	me.is_bot = true
 	me.is_local = false
+	if good:
+		me._bot_diff = mini(2, me._bot_diff + 1)
+		me._nerve = 0.5
 	var prizes := {}
 	var sec := 0
 	while over[0].is_empty() and sec < int(job.minutes) * 60 + 300:
@@ -151,8 +165,12 @@ func _bot_in_league(id: String) -> void:
 		sec += 1
 	_assert(not over[0].is_empty(), "%s: Match endet (nach %d s)" % [job.name, sec])
 	for r: Dictionary in over[0].get("rows", []):
+		if OS.has_environment("ALLE"):
+			print("       %s Team %d: %d Kills, %d Tode" % [r.name, r.get("team", -1), r.kills, r.deaths])
 		if int(r.fid) == 0:
 			print("     %s: %s, %d s, %d Kills, %d Tode, beste Serie %d, Welle %d, Belohnungen %s, Zusatz %s" % [job.name, str(over[0].winner), sec, r.kills, r.deaths, r.best, over[0].wave, prizes.keys(), r.extra])
+	await get_tree().create_timer(0.5).timeout
+	return League.bits(id)
 
 
 ## Bots spielen Domination: Sie müssen Zonen einnehmen, und sie sollen Granaten, Hiebe, Rutschen und Kerne auch benutzen

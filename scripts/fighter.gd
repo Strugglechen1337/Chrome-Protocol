@@ -40,6 +40,7 @@ var rule := "dm"
 var team := 0  # Team-Modus: 0 Cyan, 1 Magenta. Survival: 0 Runner, 1 Gegner
 var infected := false
 var boss := false
+var boss_move := ""  # Attacke aus BossMoves.MOVES, leer = die Welle entscheidet
 var replayed := false  # Die Kill-Kamera zeigt gerade eine Aufzeichnung dieser Figur
 var is_local := false
 var is_bot := false

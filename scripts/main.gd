@@ -713,6 +713,8 @@ func _tasks_card() -> void:
 	box.add_theme_constant_override("separation", 3)
 	p.add_child(box)
 	box.add_child(Ui.label("HEUTE", 13, Ui.MUTED))
+	if not Profile.trained:
+		_task_row(box, "Grundkurs, zu finden in SPIELEN", 0, 1, Training.XP, false, 13)
 	_task_rows(box, 13)
 
 
@@ -863,6 +865,7 @@ func _solo() -> void:
 	_match_options(box)
 	var b := Ui.entry("MATCH STARTEN", Net.start_match, 28)
 	box.add_child(b)
+	box.add_child(Ui.button("Grundkurs" if Profile.trained else "Grundkurs  ·  alle Griffe in drei Minuten, +%d XP" % Training.XP, start_range.bind(3, "solo", true)))
 	box.add_child(Ui.button("Zurück", _home))
 	b.grab_focus.call_deferred()
 
@@ -968,6 +971,9 @@ func _league_card(card: VBoxContainer, job: Dictionary) -> void:
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.y = 44
 	card.add_child(text)
+	if job.has("boss"):
+		var move: Dictionary = BossMoves.MOVES[job.boss.move]
+		card.add_child(Ui.label("%s: %s" % [move.name, move.text], 15, Ui.MAGENTA))
 	_league_goals(card, job, League.bits(job.id))
 	if not League.open(job):
 		card.add_child(Ui.label("Öffnet sich mit %d Sternen" % int(League.CHAPTERS[int(job.chapter)].need) if not League.chapter_open(int(job.chapter)) else "Gewinne erst drei andere Aufträge in diesem Viertel", 15, Ui.MAGENTA))
@@ -1421,11 +1427,11 @@ func _begin(cfg: Dictionary) -> void:
 	game.start(cfg)
 
 
-func start_range(weapon_i := 3, back_to := "forge") -> void:
+func start_range(weapon_i := 3, back_to := "forge", training := false) -> void:
 	if Net.online:
 		return
 	range_return = back_to
-	Net.start_range(weapon_i, 0)
+	Net.start_range(weapon_i, 0, training)
 
 
 func _pause() -> void:
@@ -1463,7 +1469,7 @@ func _pause() -> void:
 		box.add_child(Ui.button("Chat öffnen", func() -> void:
 			_pause()
 			_talk()))
-	var leave_txt := "Zurück zur Schmiede" if (game.mode == "range" and range_return == "forge") else ("Schießstand verlassen" if game.mode == "range" else "Match verlassen")
+	var leave_txt := "Grundkurs verlassen" if game.training else "Zurück zur Schmiede" if (game.mode == "range" and range_return == "forge") else ("Schießstand verlassen" if game.mode == "range" else "Match verlassen")
 	box.add_child(Ui.button(leave_txt, func() -> void:
 		if is_instance_valid(popup):
 			popup.queue_free()
@@ -1482,6 +1488,8 @@ func _pause() -> void:
 			range_return = ""
 			if dst == "forge":
 				_forge()
+			elif dst == "solo":
+				_solo()
 			elif dst == "options":
 				_options()
 			else:

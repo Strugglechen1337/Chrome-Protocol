@@ -362,7 +362,10 @@ func _draw_panels(f: Font, me: Fighter, inset: Vector2, w: float, h: float) -> v
 	draw_rect(Rect2(bx + 76, by + 60, 174.0 * dash_frac, 10), Ui.AMBER)
 
 	_draw_gear(f, me, bx, by)
-	_draw_hint(f, me, w * 0.5, h - 40.0)
+	if game.training:
+		_draw_training(f, w * 0.5)
+	else:
+		_draw_hint(f, me, w * 0.5, h - 40.0)
 
 	# Bottom-right Weapon & Ammo (shifted up slightly if touch controls are active)
 	var wy := h - (104.0 if (controls == null or controls.device != "touch") else 440.0)
@@ -390,6 +393,25 @@ func _draw_panels(f: Font, me: Fighter, inset: Vector2, w: float, h: float) -> v
 		var pw := minf(112.0, ph * pic.get_width() / pic.get_height())
 		ph = pw * pic.get_height() / pic.get_width()
 		draw_texture_rect(pic, Rect2(wx + 260 - pw, wy + 20 - ph * 0.5, pw, ph), false, Color(wep.color.lerp(Color.WHITE, 0.4), 0.9))
+
+
+## Grundkurs: aktueller Griff mit Taste, darunter der Fortschritt
+func _draw_training(f: Font, cx: float) -> void:
+	var t: Training = game.training
+	var n := Training.STEPS.size()
+	var box := Rect2(cx - 270, 78, 540, 92)
+	draw_style_box(Ui.box_style(Color(0.03, 0.06, 0.11, 0.86), Ui.GREEN if t.flash > 0.0 or t.finished else Ui.CYAN, 0, 6, 2), box)
+	if t.finished:
+		draw_string(f, Vector2(box.position.x, box.position.y + 42), "Grundkurs bestanden", HORIZONTAL_ALIGNMENT_CENTER, 540, 26, Ui.GREEN)
+		draw_string(f, Vector2(box.position.x, box.position.y + 70), "Üb weiter oder verlass den Kurs über das Pausenmenü", HORIZONTAL_ALIGNMENT_CENTER, 540, 15, Ui.MUTED)
+		return
+	var info := t.step_info()
+	var need := int(info.n)
+	draw_string(f, Vector2(box.position.x + 16, box.position.y + 22), "GRUNDKURS  %d / %d" % [t.at + 1, n], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Ui.MUTED)
+	draw_string(f, Vector2(box.position.x + 16, box.position.y + 50), str(info.name) + ("" if need < 2 else "  (%d/%d)" % [t.done, need]), HORIZONTAL_ALIGNMENT_LEFT, 508, 21, Ui.TEXT)
+	draw_string(f, Vector2(box.position.x + 16, box.position.y + 74), t.key_for(controls.device if controls else "keys"), HORIZONTAL_ALIGNMENT_LEFT, 508, 17, Ui.AMBER)
+	for i in n:
+		draw_rect(Rect2(box.position.x + 16 + i * (508.0 / n), box.end.y - 9, 508.0 / n - 5, 4), Ui.GREEN if i < t.at else (Ui.CYAN if i == t.at else Color(1, 1, 1, 0.16)))
 
 
 ## Merkzettel für die neuen Griffe, nur in den ersten Matches

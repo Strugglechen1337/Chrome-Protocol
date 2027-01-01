@@ -12,6 +12,7 @@ const STRIKE_WARN := 1.7
 const STRIKE_GAP := 0.4
 const STRIKE_DAMAGE := 170.0  # Volltreffer reicht auch durch den vollen Schild
 const STRIKE_RADIUS := 4.6
+const BOSS_STRIKE := 0.5  # Strahlen eines Bosses kommen oft, deshalb töten sie nur Angeschlagene
 const SKY := 46.0
 const RED := Color("ff3a5c")
 
@@ -285,7 +286,7 @@ func _impact(s: Dictionary, host: bool) -> void:
 		var gap := Vector2(body.x - at.x, body.z - at.z).length()
 		if gap > STRIKE_RADIUS or absf(body.y - at.y) > 5.0 or not (gap < 1.6 or game._clear_line(at + Vector3(0, 1.0, 0), body)):
 			continue
-		game._damage_fighter(f, by, STRIKE_DAMAGE * clampf(1.15 - 0.75 * gap / STRIKE_RADIUS, 0.4, 1.0), str(Data.STREAKS[2].name), false, body)
+		game._damage_fighter(f, by, STRIKE_DAMAGE * (BOSS_STRIKE if by and by.boss else 1.0) * clampf(1.15 - 0.75 * gap / STRIKE_RADIUS, 0.4, 1.0), str(Data.STREAKS[2].name), false, body)
 		if game._over:
 			return
 	for b in game.arena.barrels.size():

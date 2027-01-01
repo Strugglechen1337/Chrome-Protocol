@@ -85,6 +85,7 @@ static var unlock_floor := 1
 static var effect := 0
 static var nade := 0
 static var implant := 0
+static var trained := false  # Grundkurs bestanden
 static var league := {}  # Auftrag -> geholte Sterne als Bits (1 Sieg, 2 und 4 Zusatzziele)
 static var mastery := {}
 static var challenges := {}
@@ -105,6 +106,7 @@ static func load_all() -> void:
 	effect = clampi(int(c.get_value("profil", "effekt", 0)), 0, EFFECTS.size() - 1)
 	nade = clampi(int(c.get_value("profil", "granate", 0)), 0, Data.NADES.size() - 1)
 	implant = clampi(int(c.get_value("profil", "implantat", 0)), 0, Data.IMPLANTS.size() - 1)
+	trained = bool(c.get_value("profil", "grundkurs", false))
 	var saved_league: Variant = c.get_value("profil", "liga", {})
 	league = {}
 	if saved_league is Dictionary:
@@ -135,6 +137,7 @@ static func save_all() -> void:
 	c.set_value("profil", "granate", nade)
 	c.set_value("profil", "implantat", implant)
 	c.set_value("profil", "liga", league)
+	c.set_value("profil", "grundkurs", trained)
 	c.set_value("profil", "statistik", stats)
 	c.set_value("profil", "aufgaben", challenges)
 	c.set_value("profil", "waffen_kills", mastery)

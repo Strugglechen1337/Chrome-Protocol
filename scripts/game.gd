@@ -75,6 +75,8 @@ var _core_wait := 0.0
 var zones: Array[Dictionary] = []  # Domination: {pos, owner (-1 frei), heat (-1 Cyan .. 1 Magenta), node}
 var score := [0.0, 0.0]
 var streaks: Streaks
+var boss_moves: BossMoves
+var training: Training  # nur im Grundkurs
 var wave_goal := 0  # Straßenliga: So viele Wellen sind zu überstehen, 0 = endlos
 var league := ""  # Auftrag der Straßenliga, leer in allen anderen Matches
 const ZONE_GOAL := 200.0
@@ -125,6 +127,13 @@ func start(cfg: Dictionary) -> void:
 	streaks = Streaks.new()
 	streaks.game = self
 	add_child(streaks)
+	boss_moves = BossMoves.new()
+	boss_moves.game = self
+	add_child(boss_moves)
+	if bool(cfg.get("training", false)):
+		training = Training.new()
+		training.game = self
+		add_child(training)
 	if Data.has_streaks(mode) and bool(cfg.get("events", true)):
 		streaks.warm_up()
 	if mode != "range":
@@ -164,6 +173,7 @@ func _spawn_fighter(entry: Dictionary, is_me: bool, spawn_i: int) -> Fighter:
 	var sp: Dictionary = arena.spawns[spawn_i % arena.spawns.size()]
 	f.spawn_at(sp.pos, sp.yaw)
 	f.set_boss(bool(entry.get("boss", false)))
+	f.boss_move = str(entry.get("move", ""))
 	fighters.append(f)
 	by_fid[f.fid] = f
 	if is_me:
@@ -213,6 +223,8 @@ func stop() -> void:
 	zones.clear()
 	fx = null
 	streaks = null
+	boss_moves = null
+	training = null
 	league = ""
 	_medals.died()
 	for c in get_children():
@@ -648,6 +660,9 @@ func _host_step(dt: float, local_cmd: Dictionary) -> void:
 	streaks.step(dt, true)
 	if _over:
 		return
+	boss_moves.step(dt, true)
+	if _over:
+		return
 
 	# Broadcast snapshots at 30 Hz
 	if Net.online:
@@ -731,6 +746,7 @@ func _client_step(dt: float, local_cmd: Dictionary) -> void:
 	_step_nades(dt, get_world_3d().direct_space_state, false)
 	_step_pools(dt)
 	streaks.step(dt, false)
+	boss_moves.step(dt, false)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
@@ -1109,7 +1125,7 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 	if attacker and attacker != victim and attacker.power == 1:
 		amount *= 1.6
 	if mode == "survival" and attacker and attacker.team == 1:
-		amount *= 1.0 + 0.12 * float(survival_wave - 1)
+		amount *= 1.0 + (0.12 if wave_goal == 0 else 0.03) * float(survival_wave - 1)
 	if mode == "oneshot" and attacker and attacker != victim:
 		amount = Fighter.MAX_HP + Fighter.MAX_SHIELD + 1.0
 	var had_shield := victim.shield > 0.0
@@ -1123,6 +1139,8 @@ func _damage_fighter(victim: Fighter, attacker: Fighter, amount: float, wep_name
 		var flags := (HEAD if head else 0) | (SHIELD if had_shield else 0) | (BROKEN if had_shield and victim.shield <= 0.0 else 0) | (DIED if died else 0) | more
 		if died and head:
 			attacker.heads += 1
+		if training and attacker.is_local:
+			training.hit(wep_name, attacker.ads, died)
 		if attacker.is_local:
 			_show_hit(victim.fid, amount, flags, pos)
 		elif Net.online and attacker.peer > 1:
@@ -1217,10 +1235,21 @@ func _reward(f: Fighter) -> void:
 	var kind := Streaks.due(f.streak)
 	if kind < 0 or not f.alive:
 		return
-	var at := streaks.spots(f) if str(Data.STREAKS[kind].id) == "orbit" else PackedVector3Array()
+	_grant(kind, f, streaks.spots(f) if str(Data.STREAKS[kind].id) == "orbit" else PackedVector3Array())
+
+
+## Belohnung auslösen, auch für Bosse
+func _grant(kind: int, f: Fighter, at := PackedVector3Array()) -> void:
 	streaks.begin(kind, f, at)
 	if Net.online:
 		_rpc_streak.rpc(f.fid, kind, at)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_boss(fid: int, kind: String, at: PackedVector3Array) -> void:
+	var f: Fighter = by_fid.get(fid, null)
+	if active and f and boss_moves:
+		boss_moves.show_move(f, kind, at)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1518,7 +1547,8 @@ func _pick_spawn(for_fighter: Fighter) -> Dictionary:
 
 
 func _step_survival(dt: float) -> void:
-	if not fighters.any(func(f: Fighter) -> bool: return f.team == 0 and f.peer > 0 and f.alive):
+	if not fighters.any(func(f: Fighter) -> bool: return f.team == 0 and (f.peer > 0 or wave_goal > 0) and f.alive):
+		# In der Liga halten auch Mitstreiter aus der KI die Stellung, bis du mit der nächsten Welle zurückkommst
 		_finish_match()
 		return
 	if fighters.any(func(f: Fighter) -> bool: return f.team == 1 and f.alive):
@@ -1540,17 +1570,17 @@ func _send_wave() -> void:
 	var foes := fighters.filter(func(f: Fighter) -> bool: return f.team == 1)
 	for i in foes.size():
 		var f: Fighter = foes[i]
-		if i >= 2 + survival_wave:
+		if i >= (2 if wave_goal == 0 else 1) + survival_wave:
 			# Bei vielen Gegnern wächst die Welle nach und nach
 			f.alive = false
 			f.visible = false
 			f.respawn_t = 0.0
 			continue
 		_revive(f)
-		f.hp *= 1.0 + 0.18 * float(survival_wave - 1)
+		f.hp *= 1.0 + (0.18 if wave_goal == 0 else 0.05) * float(survival_wave - 1)  # Aufträge der Liga sind kurz und wachsen sanfter
 		f.set_boss(big and i == 0)
 		if f.boss:
-			f.hp *= 3.0
+			f.hp *= 3.0 if wave_goal == 0 else 2.0
 	for f in fighters:
 		if f.team == 0 and survival_wave > 1:
 			if f.alive:

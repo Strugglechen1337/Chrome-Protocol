@@ -3,6 +3,8 @@
 ## 0.8.0 — Straßenliga, Drohnen und schwere Waffen
 
 - **Straßenliga:** 15 Aufträge gegen die KI in drei Vierteln, jeder mit drei Sternen, dazu drei Bosse. Sterne bringen XP, den Kill-Effekt „Kronenregen“, den Lack „Ligagold“ und den Skin „Straßenkönig“.
+- **Bosse mit eigenen Attacken:** Bodenwelle, Blink und gezielter Orbitalschlag, jede mit Vorwarnung. Bei halbem Leben drehen sie auf, auch im Survival.
+- **Grundkurs:** Zehn Griffe zum Mitmachen unter „Spielen“, einmalig mit 500 XP.
 - **Serien-Belohnungen:** Drei Abschüsse ohne Tod rufen den Aufklärer, fünf eine Kampfdrohne, acht einen Orbitalschlag. Bots bekommen sie auch.
 - **Zwei neue Waffen:** Donner K50, ein schwerer Revolver, und Goliath G60, ein Maschinengewehr mit 75 Schuss.
 - **Implantate:** Doppelsprung, Reflexe, Adrenalin, Panzerhaut oder Sprengsatz. Wählbar in der Waffenschmiede.

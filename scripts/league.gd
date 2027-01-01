@@ -16,30 +16,30 @@ const CONTRACTS: Array[Dictionary] = [
 		"mode": "team", "arena": 2, "diff": 0, "mates": 2, "foes": 3, "limit": 20, "minutes": 6, "goals": [["kills", 8], ["shotgun", 3]]},
 	{"id": "h3", "chapter": 0, "name": "Drei Antennen", "text": "Wer die Funkmasten hält, hört das ganze Viertel ab.",
 		"mode": "zones", "arena": 1, "diff": 0, "mates": 2, "foes": 3, "limit": 25, "minutes": 7, "goals": [["zones", 4], ["kills", 8]]},
-	{"id": "h4", "chapter": 0, "name": "Nachtschicht", "text": "Das Stahlwerk wird überrannt. Übersteh vier Wellen.",
-		"mode": "survival", "arena": 6, "diff": 0, "foes": 3, "limit": 25, "minutes": 9, "waves": 4, "goals": [["granate", 2], ["heads", 3]]},
+	{"id": "h4", "chapter": 0, "name": "Nachtschicht", "text": "Das Stahlwerk wird überrannt. Fällst du, halten deine Partner bis zur nächsten Welle.",
+		"mode": "survival", "arena": 6, "diff": 0, "mates": 2, "foes": 2, "limit": 25, "minutes": 9, "waves": 4, "goals": [["granate", 1], ["heads", 2]]},
 	{"id": "h5", "chapter": 0, "name": "Der Kranführer", "text": "Ihm gehört der Hafen. Er hält doppelt so viel aus wie du und bringt zwei Freunde mit.",
-		"mode": "team", "arena": 2, "diff": 0, "mates": 1, "foes": 3, "limit": 12, "minutes": 7, "boss": {"name": "KRANFÜHRER", "skin": 2, "tough": 2.2}, "goals": [["boss", 2], ["deaths", 4]]},
+		"mode": "team", "arena": 2, "diff": 0, "mates": 2, "foes": 3, "limit": 12, "minutes": 7, "boss": {"name": "KRANFÜHRER", "skin": 2, "tough": 2.2, "move": "welle"}, "goals": [["boss", 2], ["deaths", 4]]},
 	{"id": "n1", "chapter": 1, "name": "Ein Schuss reicht", "text": "Auf den Dächern ist jeder Treffer tödlich. Auch der gegen dich.",
 		"mode": "oneshot", "arena": 5, "diff": 1, "foes": 4, "limit": 15, "minutes": 6, "goals": [["acc", 30], ["deaths", 9]]},
 	{"id": "n2", "chapter": 1, "name": "Gassenjagd", "text": "Der Nachtmarkt ist eng. Genau richtig für einen schweren Revolver.",
 		"mode": "dm", "arena": 4, "diff": 1, "foes": 5, "limit": 15, "minutes": 7, "goals": [["revolver", 5], ["best", 5]]},
 	{"id": "n3", "chapter": 1, "name": "Bahnsteigkönig", "text": "Nur wer allein in der Zone steht, bekommt Zeit gutgeschrieben.",
-		"mode": "hill", "arena": 3, "diff": 1, "foes": 3, "limit": 25, "minutes": 8, "goals": [["kills", 10], ["deaths", 8]]},
+		"mode": "hill", "arena": 3, "diff": 1, "foes": 2, "limit": 25, "minutes": 8, "goals": [["kills", 10], ["deaths", 8]]},
 	{"id": "n4", "chapter": 1, "name": "Waffenprobe", "text": "Ein Händler will wissen, ob du mit allem umgehen kannst.",
 		"mode": "gungame", "arena": 0, "diff": 1, "foes": 4, "limit": 25, "minutes": 9, "goals": [["heads", 3], ["deaths", 9]]},
-	{"id": "n5", "chapter": 1, "name": "Lady Chrom", "text": "Die Königin der Neonmeile. Dreifache Panzerung und drei Leibwächter.",
-		"mode": "team", "arena": 4, "diff": 1, "mates": 1, "foes": 4, "limit": 15, "minutes": 8, "boss": {"name": "LADY CHROM", "skin": 1, "tough": 3.0}, "goals": [["boss", 2], ["deaths", 6]]},
+	{"id": "n5", "chapter": 1, "name": "Lady Chrom", "text": "Die Königin der Neonmeile. Dicke Panzerung und drei Leibwächter.",
+		"mode": "team", "arena": 4, "diff": 1, "mates": 3, "foes": 4, "limit": 15, "minutes": 8, "boss": {"name": "LADY CHROM", "skin": 1, "tough": 2.8, "move": "blink"}, "goals": [["boss", 2], ["deaths", 6]]},
 	{"id": "k1", "chapter": 2, "name": "Dachgarten", "text": "Weite Sicht, keine Deckung, kein Geländer.",
 		"mode": "team", "arena": 5, "diff": 2, "mates": 2, "foes": 3, "limit": 25, "minutes": 8, "goals": [["kills", 12], ["sniper", 4]]},
-	{"id": "k2", "chapter": 2, "name": "Letzte Bastion", "text": "Sechs Wellen im Daten-Kern. Die fünfte bringt einen Boss mit.",
-		"mode": "survival", "arena": 1, "diff": 1, "foes": 5, "limit": 25, "minutes": 9, "waves": 6, "goals": [["granate", 4], ["heads", 6]]},
+	{"id": "k2", "chapter": 2, "name": "Letzte Bastion", "text": "Fünf Wellen im Daten-Kern, und die letzte bringt einen Boss mit.",
+		"mode": "survival", "arena": 1, "diff": 1, "mates": 3, "foes": 3, "limit": 25, "minutes": 9, "waves": 5, "goals": [["granate", 2], ["heads", 3]]},
 	{"id": "k3", "chapter": 2, "name": "Endstation", "text": "Die Konzernwache will den Bahnhof zurück.",
 		"mode": "zones", "arena": 3, "diff": 2, "mates": 2, "foes": 3, "limit": 25, "minutes": 8, "goals": [["zones", 6], ["best", 5]]},
 	{"id": "k4", "chapter": 2, "name": "Freiwild", "text": "Sechs Kopfgeldjäger, und alle suchen dich.",
 		"mode": "dm", "arena": 6, "diff": 2, "foes": 6, "limit": 20, "minutes": 8, "goals": [["heads", 5], ["mg", 6]]},
 	{"id": "k5", "chapter": 2, "name": "Direktor Null", "text": "Er hat die Liga gekauft. Nimm sie ihm wieder weg.",
-		"mode": "team", "arena": 0, "diff": 2, "mates": 2, "foes": 4, "limit": 20, "minutes": 9, "boss": {"name": "DIREKTOR NULL", "skin": 4, "tough": 4.0}, "goals": [["boss", 3], ["deaths", 7]]},
+		"mode": "team", "arena": 0, "diff": 2, "mates": 3, "foes": 3, "limit": 20, "minutes": 9, "boss": {"name": "DIREKTOR NULL", "skin": 4, "tough": 3.0, "move": "orbit"}, "goals": [["boss", 3], ["deaths", 7]]},
 ]
 
 
@@ -160,7 +160,7 @@ static func cfg(job: Dictionary, mine: Dictionary) -> Dictionary:
 		var e := {"fid": roster.size(), "peer": 0, "skin": Data.bot_skin(), "name": names[i % names.size()], "guns": Profile.bot_look(),
 			"nade": randi() % Data.NADES.size(), "implant": randi() % Data.IMPLANTS.size(), "team": 0 if i < mates else 1}
 		if i == mates and job.has("boss"):
-			e.merge({"name": job.boss.name, "skin": job.boss.skin, "tough": job.boss.tough, "boss": true}, true)
+			e.merge({"name": job.boss.name, "skin": job.boss.skin, "tough": job.boss.tough, "boss": true, "move": job.boss.move}, true)
 		roster.append(e)
 	return {"arena": job.arena, "mode": job.mode, "events": true, "diff": job.diff, "minutes": job.minutes, "kill_limit": job.limit,
 		"waves": int(job.get("waves", 0)), "league": job.id, "seed": randi(), "roster": roster}

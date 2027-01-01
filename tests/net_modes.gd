@@ -29,6 +29,7 @@ func _physics_process(dt: float) -> void:
 
 var _mark := 0.0
 var _saw := false
+var _boss := false
 var _mate: Fighter
 var _low := 99.0
 var _top := 0.0
@@ -62,6 +63,8 @@ func _host() -> void:
 	elif step == 5 and main.game.active and main.game.mode == "survival" and t > 19.0:
 		main.game.survival_wave = 4
 		step = 6
+		var boss: Fighter = main.game.fighters.filter(func(f: Fighter) -> bool: return f.team == 1)[0]
+		main.game.boss_moves._send(boss, "welle", PackedVector3Array([Vector3(20, 0.05, 20)]))
 	elif step == 6 and t > 22.0:
 		Net.settings.mode = "zones"
 		Net.start_match()
@@ -103,6 +106,7 @@ func _host() -> void:
 
 func _client() -> void:
 	var g: Node3D = main.game
+	_boss = _boss or (g.active and g.boss_moves != null and not g.boss_moves._waves.is_empty())
 	if step == 0 and g.active and g.mode == "infection" and g.me() and g.me().infected:
 		check.call(g.me().weapon_idx == Data.index("blade"), "Infektion synchronisiert Rolle und Klinge")
 		step = 1
@@ -115,6 +119,7 @@ func _client() -> void:
 	elif step == 3 and g.active and g.mode == "zones" and g.zones.size() == 3 and g.zones[0].owner == 1 and g.score[1] >= 50.0:
 		check.call(int(g.core.get("kind", 0)) == 2, "Zone, Punkte und Kern kommen beim Mitspieler an")
 		check.call(g.me().nades == Fighter.NADES, "Mitspieler hat Granaten")
+		check.call(_boss, "Bodenwelle eines Bosses kommt beim Mitspieler an")
 		g._rpc_client_press.rpc_id(1, 8)
 		step = 4
 		_mark = t
